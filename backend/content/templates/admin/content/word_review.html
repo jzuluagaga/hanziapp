@@ -82,7 +82,11 @@
     {% if card.is_correction %}· <strong>corrección de una palabra ya publicada</strong>{% endif %}
   </p>
   {% if card.language_on_other_base %}
+  {% if card.language_is_draft %}
   <p class="review-warn">El borrador en «{{ filters.lang }}» traduce otra base distinta de la mostrada; no se publicará hasta que traduzca esta (R-CON-04).</p>
+  {% else %}
+  <p class="review-warn">El contenido en «{{ filters.lang }}» está publicado sobre la base anterior y no tiene borrador sobre esta: no se puede publicar la base hasta crearlo (R-CON-05).</p>
+  {% endif %}
   {% endif %}
 
   <form method="post" class="review-bar" id="review-actions">

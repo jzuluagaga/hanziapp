@@ -120,6 +120,20 @@ class E14Dashboard(TestCase):
         self.assertEqual((acc["1"]["num"], acc["1"]["den"]), (1, 2))
         self.assertEqual((acc["2-6"]["pct"], acc["21+"]["pct"], acc["7-20"]["den"]), (100.0, 100.0, 0))
 
+    def test_dashboard_survives_answers_without_skill(self):
+        # Un evento con skill nulo y otro sin la clave no deben tumbar el gráfico M-04.
+        now = datetime.now(tz.utc)
+        base = {"counted": True, "is_reinforcement": False, "scheduled_days": 1, "grade": "pass"}
+        Event.objects.create(name="answer_recorded", occurred_at=now, props={**base, "skill": None})
+        Event.objects.create(name="answer_recorded", occurred_at=now, props=base)
+        self.assertEqual(set(accuracy_by_interval()), {"?"})
+        user = student()
+        user.is_staff = True
+        user.save()
+        user.user_permissions.add(Permission.objects.get(codename="view_dashboard"))
+        self.client.force_login(user)
+        self.assertEqual(self.client.get("/admin/analytics/").status_code, 200)
+
     def test_e14_01_dashboard_staff_only(self):
         user = student()
         self.client.force_login(user)

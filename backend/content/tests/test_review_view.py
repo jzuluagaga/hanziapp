@@ -194,6 +194,12 @@ class ReviewViewTests(ReviewViewBase):
             "validations-MIN_NUM_FORMS": "0", "validations-MAX_NUM_FORMS": "1000",
             "_save": "Guardar",
         }
+        # «Guardar y continuar editando» conserva el regreso a la revisión.
+        kept = self.client.post(edit, {**data, "_continue": "Guardar y continuar"})
+        self.assertEqual(kept.status_code, 302)
+        self.assertIn("_review=", kept["Location"])
+        edit = kept["Location"]
+
         saved = self.client.post(edit, data)
         self.assertEqual(saved.status_code, 302, getattr(saved, "context", None) and saved.context.get("errors"))
         back = urlparse(saved["Location"])
@@ -205,6 +211,25 @@ class ReviewViewTests(ReviewViewBase):
         again = self.client.get(self.url)
         self.assertEqual(again.status_code, 200)
         self.assertIsNone(again.context["edit_url"])
+
+    def test_review_ignores_non_ascii_digits_in_params(self):
+        self.draft("喝")
+        for params in ({"level": "²"}, {"word": "²"}, {"after": "³"}):
+            response = self.client.get(self.url, params)
+            self.assertEqual(response.status_code, 200, params)
+        self.assertEqual(self.client.post(self.url, {"word": "²"}).status_code, 404)
+
+    def test_review_blocks_base_whose_language_lacks_draft(self):
+        # Base y «es» publicadas; luego una base nueva en borrador sin su «es»: publish_word la rechazaría (R-CON-05).
+        self.draft("喝")
+        publish_word(self.words["喝"], "es", self.editor)
+        new_base = make_base(self.words["喝"])
+        validate_base(new_base)
+        page = self.client.get(self.url, {"word": self.words["喝"].pk})
+        self.assertEqual(self.shown(page), "喝")
+        self.assertTrue(page.context["card"]["language_on_other_base"])
+        self.assertFalse(page.context["can_publish"])
+        self.assertContains(page, "no tiene borrador sobre esta")
 
 
 class FailedValidationFilterTests(TestCase):

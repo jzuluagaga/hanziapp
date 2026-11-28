@@ -4,7 +4,7 @@ Miden dos requisitos de `Docs/06-calidad.md` contra un servidor local, con **dat
 
 | Escenario | Requisito | Qué hace | Umbral |
 |---|---|---|---|
-| `load_answer_submit` (`load_answer_submit.py`) | Q-01 | 50 estudiantes, cada uno con su cuenta, inician una sesión de lectura y responden sin parar | p95 de `POST /api/v1/answers` ≤ 300 ms |
+| `load_answer_submit` (`load_answer_submit.py`) | Q-01 | 50 estudiantes, cada uno con su cuenta, inician una sesión de lectura y responden con ritmo humano, una respuesta cada 3 s (D-50, propuesta) | p95 de `POST /api/v1/answers` ≤ 300 ms |
 | `load_dictionary_search` (`load_dictionary_search.py`) | Q-06 | Estudiantes buscan por hanzi, pinyin y significado con las 5.400 palabras cargadas | p95 de `GET /api/v1/words/search` ≤ 300 ms |
 
 Todo vive en esta carpeta. No toca `requirements.txt` ni el núcleo de la aplicación.
@@ -68,7 +68,7 @@ load/.venv/bin/locust -f load/load_dictionary_search.py --headless -u 20 -r 5 -t
 
 `-u` son los estudiantes, `-r` cuántos entran por segundo, `-t` la duración. `--reset-stats` borra las estadísticas cuando entran todos, para que los inicios de sesión no cuenten. Sin `--headless` se abre la interfaz en <http://localhost:8089>. `--csv load/results/nombre` guarda los números (la carpeta no se sube).
 
-Variables opcionales: `LOAD_HOST`, `LOAD_ACCOUNTS` (50), `LOAD_MIN_REQUESTS` (300); en respuestas, `THINK_TIME` (segundos entre respuestas; 0 = sin parar) y `FAIL_RATE` (proporción de «No recordé», 0,15); en búsqueda, `SEARCH_WAIT_MIN` y `SEARCH_WAIT_MAX`.
+Variables opcionales: `LOAD_HOST`, `LOAD_ACCOUNTS` (50), `LOAD_MIN_REQUESTS` (300); en respuestas, `THINK_TIME` (segundos entre respuestas; 3 por defecto según D-50; 0 = sin parar) y `FAIL_RATE` (proporción de «No recordé», 0,15); en búsqueda, `SEARCH_WAIT_MIN` y `SEARCH_WAIT_MAX`.
 
 ## 5. Leer el resultado
 
@@ -82,8 +82,8 @@ load_answer_submit: POST /api/v1/answers
 
 - **p95** es el tiempo que no superan el 95 % de las peticiones. En la tabla de Locust es la columna `95%`.
 - Un escenario **no cumple** si el p95 supera el umbral, si hubo más de 1 % de errores, o si hizo menos de `LOAD_MIN_REQUESTS` peticiones. Las dos últimas condiciones existen porque una prueba que falla rápido o dura poco daría un p95 bonito y falso. Debajo del veredicto salen las otras rutas con errores.
-- **Respuestas sin parar (`THINK_TIME=0`) es una prueba de capacidad:** con todos los estudiantes siempre esperando una respuesta, la latencia sale ≈ estudiantes ÷ respuestas por segundo que aguanta el servidor (ley de Little). No dice lo rápida que es la ruta, sino cuántas respuestas por segundo caben. Para la velocidad con un ritmo humano, repite con `THINK_TIME=3` (una respuesta cada 3 s por estudiante).
-- Si salen estudiantes «sin tarjetas nuevas», la prueba es demasiado larga para las 500 de cada cuenta: acórtala o usa `--reset-progress`.
+- **Q-01 se mide con `THINK_TIME=3` (D-50, propuesta).** Respuestas sin parar (`THINK_TIME=0`) es una prueba de capacidad aparte: con todos los estudiantes siempre esperando una respuesta, la latencia sale ≈ estudiantes ÷ respuestas por segundo que aguanta el servidor (ley de Little). No dice lo rápida que es la ruta, sino cuántas respuestas por segundo caben.- Si salen estudiantes «sin tarjetas nuevas», la prueba es demasiado larga para las 500 de cada cuenta: acórtala o usa `--reset-progress`.
+- Corre Locust en **un solo proceso** (sin `--processes` ni workers): el reparto de cuentas es por proceso y, con varios, dos estudiantes compartirían cuenta.
 - La credencial dura 15 minutos: las pruebas deben ser más cortas.
 
 ### Medición de referencia (28 nov 2026)

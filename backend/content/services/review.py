@@ -45,7 +45,7 @@ class ReviewFilters:
         if not Language.objects.filter(code=lang).exists():
             lang = REVIEW_LANGUAGE
         return cls(
-            level=int(level) if level.isdigit() and 1 <= int(level) <= 6 else None,
+            level=int(level) if level in {str(n) for n in range(1, 7)} else None,
             validation=validation if validation in ("failed", "clean") else "",
             code=code if code in ALL_CODES else "",
             lang=lang,
@@ -198,7 +198,8 @@ def build_card(word: Word, lang: str = REVIEW_LANGUAGE) -> dict:
         "word_audio": audio_of(word.hanzi),
         "base": base, "base_is_draft": base_is_draft,
         "language": language, "language_is_draft": language_is_draft,
-        # Un borrador de idioma que traduce otra base no se puede publicar junto con esta (R-CON-04).
+        # El idioma mostrado cuelga de otra base: publish_word lo rechazaría (R-CON-04, R-CON-05). Si es borrador,
+        # traduce otra base; si es el publicado, le falta su borrador sobre la base nueva.
         "language_on_other_base": language is not None and base is not None and language.base_version_id != base.pk,
         "is_correction": base_is_draft and published_base(word) is not None,
         "senses": senses,

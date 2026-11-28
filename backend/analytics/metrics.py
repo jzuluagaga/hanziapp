@@ -107,7 +107,7 @@ def accuracy_by_interval() -> dict[str, dict[str, dict]]:
         bucket = next((label for label, lo, hi in INTERVAL_BUCKETS if lo <= days <= hi), None)
         if bucket is None:
             continue
-        cell = counts[p.get("skill", "?")][bucket]
+        cell = counts[p.get("skill") or "?"][bucket]
         cell[1] += 1
         cell[0] += p.get("grade") == "pass"
     return {skill: {b: _ratio(*buckets[b]) for b, _, _ in INTERVAL_BUCKETS} for skill, buckets in counts.items()}
@@ -122,7 +122,7 @@ def sessions_completed() -> dict[str, dict]:
     )
     for row in rows:
         counts[row["props__skill"] or "?"][row["name"]] += row["n"]
-    skills = [s for s in SKILL_ORDER if s in counts] + sorted(s for s in counts if s not in SKILL_ORDER)
+    skills = [s for s in SKILL_ORDER if s in counts] + sorted((s for s in counts if s not in SKILL_ORDER), key=str)
     return {s: _ratio(counts[s]["session_completed"], counts[s]["session_started"]) for s in skills}
 
 

@@ -44,11 +44,15 @@ class LoadDictionarySearchStudent(HttpUser):
             return gevent.sleep(5)
         with self.client.get(ENDPOINT, params={"q": random.choice(QUERIES)}, name=ENDPOINT, catch_response=True) as r:
             if r.status_code != 200:
-                r.failure(f"{r.status_code}: {r.text[:120]}")
-            elif not isinstance(r.json(), list):
-                r.failure("la respuesta no es una lista")
-            else:
+                return r.failure(f"{r.status_code}: {r.text[:120]}")
+            try:
+                data = r.json()
+            except ValueError:
+                return r.failure(f"respuesta no JSON: {r.text[:120]}")
+            if isinstance(data, list):
                 r.success()
+            else:
+                r.failure("la respuesta no es una lista")
 
 
 @events.quitting.add_listener

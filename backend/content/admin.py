@@ -92,7 +92,8 @@ def _review_url(filters, **extra):
 
 
 def _word_or_none(raw):
-    return Word.objects.filter(pk=int(raw)).first() if raw and str(raw).isdigit() else None
+    raw = str(raw or "")
+    return Word.objects.filter(pk=int(raw)).first() if raw.isascii() and raw.isdecimal() else None
 
 
 class _ReturnToReview:
@@ -105,6 +106,15 @@ class _ReturnToReview:
         params = review.clean_params(QueryDict(back))
         url = reverse("admin:content_word_review")
         return HttpResponseRedirect(f"{url}?{urlencode(params)}" if params else url)
+
+    def response_change(self, request, obj):
+        # «Guardar y continuar editando» vuelve al mismo formulario: conserva `_review` para el «Guardar» final.
+        response = super().response_change(request, obj)
+        back = request.GET.get("_review")
+        if back is not None and "_continue" in request.POST and isinstance(response, HttpResponseRedirect):
+            sep = "&" if "?" in response["Location"] else "?"
+            response["Location"] += sep + urlencode({"_review": back})
+        return response
 
 
 class _ReadOnlyUnlessDraft:
@@ -196,15 +206,17 @@ class WordAdmin(admin.ModelAdmin):
             "validation_choices": review.VALIDATION_CHOICES,
             "code_choices": review.ALL_CODES,
             "card": None,
-            "restart_url": _review_url(filters) if after is not None and review.next_in_queue(filters) else None,
+            "restart_url": None,
         }
+        if current is None and after is not None and review.next_in_queue(filters):
+            context["restart_url"] = _review_url(filters)
         if current is not None:
             card = review.build_card(current, filters.lang)
             context.update(
                 card=card,
                 pending_level=review.pending_in_level(current.hsk_level, filters.lang),
                 queue_total=review.queue(filters).count(),
-                can_publish=card["has_draft"] and not card["failed_codes"],
+                can_publish=card["has_draft"] and not card["failed_codes"] and not card["language_on_other_base"],
                 skip_url=_review_url(filters, after=current.pk),
                 **self._review_edit_urls(request, card, filters),
             )

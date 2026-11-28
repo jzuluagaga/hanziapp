@@ -175,7 +175,7 @@ def retention_chart(retention: dict) -> SafeString:
 
 def accuracy_chart(accuracy: dict, buckets: list, target_pct: float) -> SafeString:
     """M-04: aciertos por tramo de intervalo programado y habilidad, con la línea de retención objetivo."""
-    skills = [s for s in SKILL_LABELS if s in accuracy] + sorted(s for s in accuracy if s not in SKILL_LABELS)
+    skills = [s for s in SKILL_LABELS if s in accuracy] + sorted((s for s in accuracy if s not in SKILL_LABELS), key=str)
     categories = [Category(INTERVAL_LABELS.get(b, b), f"n = {sum(accuracy[s][b]['den'] for s in skills)}") for b in buckets]
     return render(Chart(
         "m04", "Aciertos por intervalo programado y habilidad",

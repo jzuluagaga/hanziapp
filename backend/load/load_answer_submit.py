@@ -1,12 +1,13 @@
 """
 load_answer_submit · Q-01 (06-calidad.md): guardar una respuesta es rápido.
 
-50 estudiantes, cada uno con su cuenta, inician una sesión de lectura y responden sin parar. Umbral: p95 de
-`POST /api/v1/answers` ≤ 300 ms. Los inicios de sesión y de sesión de estudio se miden aparte y no cuentan.
+50 estudiantes, cada uno con su cuenta, inician una sesión de lectura y responden con ritmo humano (una respuesta
+cada 3 s, D-50). Umbral: p95 de `POST /api/v1/answers` ≤ 300 ms. Los inicios de sesión y de sesión de estudio se miden aparte y no cuentan.
 
     load/.venv/bin/locust -f load/load_answer_submit.py --headless -u 50 -r 5 -t 2m --reset-stats --host http://127.0.0.1:8000
 
-Variables (todas opcionales): LOAD_HOST, LOAD_ACCOUNTS (50), THINK_TIME (segundos entre respuestas; 0 = sin parar),
+Variables (todas opcionales): LOAD_HOST, LOAD_ACCOUNTS (50), THINK_TIME (segundos entre respuestas; 3 por D-50,
+0 = sin parar, prueba de capacidad),
 FAIL_RATE (proporción de «No recordé»; 0,15). Detalles en README.md.
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ import common
 SCENARIO = "load_answer_submit"
 METHOD, ENDPOINT = "POST", "/api/v1/answers"
 P95_LIMIT_MS = 300  # Q-01
-THINK_TIME = float(os.getenv("THINK_TIME", "0"))
+THINK_TIME = float(os.getenv("THINK_TIME", "3"))  # D-50: Q-01 se mide con ritmo humano
 FAIL_RATE = float(os.getenv("FAIL_RATE", "0.15"))  # con «No recordé» el servidor inserta un refuerzo (R-REP-05)
 
 exhausted: list[int] = []  # estudiantes que se quedaron sin tarjetas nuevas
@@ -48,7 +49,11 @@ class LoadAnswerSubmitStudent(HttpUser):
             if r.status_code not in (200, 201):
                 r.failure(f"{r.status_code}: {r.text[:120]}")
                 return gevent.sleep(1)  # un cliente real reintenta
-            session = r.json().get("session")
+            try:
+                session = r.json().get("session")
+            except (ValueError, AttributeError):
+                r.failure(f"respuesta inesperada: {r.text[:120]}")
+                return gevent.sleep(1)
             r.success()
         if session is None:  # nada pendiente: a este estudiante se le acabaron las tarjetas del día
             if self.index not in exhausted:
@@ -63,6 +68,9 @@ class LoadAnswerSubmitStudent(HttpUser):
         if self.pending is None and self.session_id is None:
             return self.start_session()
         if self.pending is None:
+            if self.position >= len(self.cards):  # sesión sin tarjetas por responder: se pide otra
+                self.session_id = None
+                return self.start_session()
             card = self.cards[self.position]
             self.pending = {"client_id": str(uuid.uuid4()), "session_id": self.session_id, "position": self.position,
                             "unit": card["unit"], "grade": "fail" if random.random() < FAIL_RATE else "pass"}
@@ -74,7 +82,12 @@ class LoadAnswerSubmitStudent(HttpUser):
                 r.failure(f"{r.status_code}: {r.text[:120]}")
                 self.pending = self.session_id = None  # rechazada (p. ej. tarjeta ya respondida): se reubica con otra sesión
                 return
-            reply = r.json()["session"]
+            try:
+                reply = r.json()["session"]
+            except (ValueError, KeyError, TypeError):
+                r.failure(f"respuesta inesperada: {r.text[:120]}")
+                self.pending = self.session_id = None
+                return
             r.success()
         self.pending = None
         for added in reply["cards_added"]:  # refuerzos: el servidor los inserta en esa posición

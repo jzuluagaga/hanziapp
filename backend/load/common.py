@@ -13,7 +13,8 @@ _next_account = itertools.count(1)
 
 
 def claim_account() -> int | None:
-    """Cada estudiante virtual usa su propia cuenta. Devuelve None si ya no quedan: ese estudiante no hace nada
+    """Cada estudiante virtual usa su propia cuenta. El contador es del proceso: corre Locust en un solo proceso
+    (sin --processes ni workers), o varios estudiantes compartirían cuenta y se cerrarían las sesiones. Devuelve None si ya no quedan: ese estudiante no hace nada
     (no se detiene: Locust lo reemplazaría por otro y se perdería la cuenta del siguiente)."""
     index = next(_next_account)
     if index > ACCOUNTS:
