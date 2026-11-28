@@ -1,11 +1,14 @@
 """Pruebas de HU-E00-02, HU-E14-01 y eventos del navegador."""
+import uuid
 from datetime import date, datetime, timedelta, timezone as tz
 
 from django.contrib.auth.models import Permission
 from django.db import transaction
 from django.test import TestCase
 
-from analytics.metrics import accuracy_by_interval, retention_by_day, week4_retention
+from analytics.metrics import (
+    accuracy_by_interval, activation_24h, retention_by_day, sessions_completed, week4_retention,
+)
 from analytics.models import AccountKey, Event
 from analytics.schemas import FORBIDDEN_FIELDS, SCHEMAS
 from analytics.services import EventSchemaError, emit
@@ -122,3 +125,48 @@ class E14Dashboard(TestCase):
         self.assertEqual(self.client.get("/admin/analytics/").status_code, 403)
         user.user_permissions.add(Permission.objects.get(codename="view_dashboard"))
         self.assertEqual(self.client.get("/admin/analytics/").status_code, 200)
+
+    def test_m01_activation_24h(self):
+        # M-01: respuesta contada en las 24 h siguientes al registro ÷ cuentas registradas.
+        t0 = datetime(2026, 12, 1, 10, 0, tzinfo=tz.utc)
+        self.assertEqual(activation_24h(), {})
+
+        def account(cohort, *answers_at, counted=True):
+            key = uuid.uuid4()
+            Event.objects.create(name="account_registered", occurred_at=t0, account_key=key, cohort=cohort,
+                                 local_day=t0.date(), props={"has_cohort": True})
+            for delta in answers_at:
+                Event.objects.create(name="answer_recorded", occurred_at=t0 + delta, account_key=key, cohort=cohort,
+                                     local_day=(t0 + delta).date(), props={"counted": counted, "skill": "recognition"})
+
+        account("a", timedelta(hours=23, minutes=59))   # dentro de las 24 h
+        account("a", timedelta(hours=24))                # justo a las 24 h: entra
+        account("a", timedelta(hours=24, seconds=1))     # un segundo tarde
+        account("b", timedelta(hours=1), counted=False)  # respuesta no contada (p. ej. repaso libre)
+        account("b")                                     # nunca respondió, pero cuenta en el denominador
+        account("b", timedelta(hours=-1))                # respuesta anterior al registro
+        Event.objects.create(name="answer_recorded", occurred_at=t0, account_key=uuid.uuid4(),
+                             cohort="a", props={"counted": True})  # de una cuenta sin registro: se ignora
+
+        with self.assertNumQueries(2):  # solo eventos, nunca las tablas de cuentas
+            m = activation_24h()
+        self.assertEqual(list(m), ["a", "b", "(todas)"])
+        self.assertEqual((m["a"]["num"], m["a"]["den"], m["a"]["pct"]), (2, 3, 66.7))
+        self.assertEqual((m["b"]["num"], m["b"]["den"], m["b"]["pct"]), (0, 3, 0.0))
+        self.assertEqual((m["(todas)"]["num"], m["(todas)"]["den"], m["(todas)"]["pct"]), (2, 6, 33.3))
+
+    def test_m07_sessions_completed(self):
+        # M-07: session_completed ÷ session_started, por habilidad.
+        self.assertEqual(sessions_completed(), {})
+        for skill, started, completed in [("writing", 1, 1), ("recognition", 4, 3), ("listening", 2, 0)]:
+            for _ in range(started):
+                Event.objects.create(name="session_started", occurred_at=datetime.now(tz.utc), props={"skill": skill, "kind": "scheduled"})
+            for _ in range(completed):
+                Event.objects.create(name="session_completed", occurred_at=datetime.now(tz.utc), props={"skill": skill})
+        Event.objects.create(name="session_discarded", occurred_at=datetime.now(tz.utc), props={"skill": "recognition"})
+
+        with self.assertNumQueries(1):
+            m = sessions_completed()
+        self.assertEqual(list(m), ["recognition", "listening", "writing"])
+        self.assertEqual([(m[s]["num"], m[s]["den"], m[s]["pct"]) for s in m],
+                         [(3, 4, 75.0), (0, 2, 0.0), (1, 1, 100.0)])
