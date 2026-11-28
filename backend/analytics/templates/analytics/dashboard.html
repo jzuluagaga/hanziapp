@@ -1,32 +1,156 @@
 {% extends "admin/base_site.html" %}
+{% load analytics_extras %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  /* Paleta validada con la guía de dataviz: categórica (habilidades), rampa ordinal azul (días 1, 7 y 28) y estado
+     (compuerta). Claro, oscuro automático y oscuro elegido en el panel. Nada se carga de fuera (D-41). */
+  .dash {
+    color-scheme: light;
+    --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+    --c-recognition: #257de0; --c-listening: #f47230; --c-writing: #00b894; --c-other: #6a4ce2; --c-one: #257de0;
+    --c-day1: #84b9f3; --c-day7: #257de0; --c-day28: #0f4a96;
+    --good: #0aac23; --critical: #dc3c3d; --track: #cce3fd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .dash {
+      color-scheme: dark;
+      --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+      --c-recognition: #338ced; --c-listening: #e76624; --c-writing: #00a888; --c-other: #9887ef; --c-one: #338ced;
+      --c-day1: #1757ac; --c-day7: #338ced; --c-day28: #9dc8f7; --track: #0e3d7e;
+    }
+  }
+  :root[data-theme="dark"] .dash {
+    color-scheme: dark;
+    --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --c-recognition: #338ced; --c-listening: #e76624; --c-writing: #00a888; --c-other: #9887ef; --c-one: #338ced;
+    --c-day1: #1757ac; --c-day7: #338ced; --c-day28: #9dc8f7; --track: #0e3d7e;
+  }
+
+  .dash { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .dash-card { background: var(--surface); color: var(--ink); border: 1px solid var(--grid); border-radius: 8px;
+               padding: 16px 20px 12px; margin: 0 0 20px; }
+  .dash-card h2 { margin: 0 0 4px; font-size: 16px; color: var(--ink); }
+  .dash-how { margin: 0 0 12px; color: var(--ink2); max-width: 78ch; }
+  .dash-empty { color: var(--ink2); font-style: italic; }
+  .dash-card details { margin: 8px 0 4px; color: var(--ink2); }
+  .dash-card details summary { cursor: pointer; }
+  .dash-card table { margin-top: 8px; }
+
+  .ch-svg { display: block; width: 100%; height: auto; overflow: visible; font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .ch-grid { stroke: var(--grid); stroke-width: 1; }
+  .ch-axis { stroke: var(--axis); stroke-width: 1; }
+  .ch-tick, .ch-note { fill: var(--ink2); }
+  .ch-cat { fill: var(--ink); }
+  .ch-val { fill: var(--ink); font-weight: 600; }
+  .f-one { fill: var(--c-one); background: var(--c-one); }
+  .f-recognition { fill: var(--c-recognition); background: var(--c-recognition); }
+  .f-listening { fill: var(--c-listening); background: var(--c-listening); }
+  .f-writing { fill: var(--c-writing); background: var(--c-writing); }
+  .f-other { fill: var(--c-other); background: var(--c-other); }
+  .f-day1 { fill: var(--c-day1); background: var(--c-day1); }
+  .f-day7 { fill: var(--c-day7); background: var(--c-day7); }
+  .f-day28 { fill: var(--c-day28); background: var(--c-day28); }
+  .hit { fill: transparent; }
+  .mk { outline: none; }
+  .mk:hover .bar, .mk:focus .bar { filter: brightness(1.12); }
+  .mk:focus-visible .hit { stroke: var(--ink2); stroke-width: 2; rx: 4; }
+  .ref { stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
+  .ref-good { stroke: var(--good); } .ref-critical { stroke: var(--critical); } .ref-neutral { stroke: var(--ink2); }
+  .ref-label { fill: var(--ink); }
+  .tip { opacity: 0; pointer-events: none; transition: opacity .08s; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .3)); }
+  .tip rect { fill: var(--surface); stroke: var(--axis); }
+  .tip-v { fill: var(--ink); font-size: 13px; font-weight: 600; }
+  .tip-l { fill: var(--ink2); }
+  .ch-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0 0 8px; padding: 0; color: var(--ink2); }
+  .ch-legend li { list-style: none; margin: 0; padding: 0; }
+  .ch-legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+  .meter-row { display: grid; grid-template-columns: minmax(90px, 170px) 1fr minmax(120px, auto); gap: 12px; align-items: center; padding: 6px 0; }
+  .meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .meter > span { display: block; height: 100%; border-radius: 4px; background: var(--c-one); }
+  .meter-row small { color: var(--ink2); }
+  @media (max-width: 600px) {
+    .meter-row { grid-template-columns: 1fr auto; }
+    .meter { grid-column: 1 / -1; order: 3; }
+  }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Inicio</a> &rsaquo; {{ title }}</div>
+{% endblock %}
+
 {% block content %}
-<h1>{{ title }}</h1>
-<p>Métricas de <code>Docs/07-eventos-y-metricas.md</code>. "Activado": cuenta con al menos una respuesta contada. Con pocas cuentas por cohorte, sirve para decidir seguir o parar, no para comparar variantes.</p>
+<div class="dash">
+<p class="dash-how">Métricas de <code>Docs/07-eventos-y-metricas.md</code>, calculadas solo con eventos y por cohorte; nunca se muestran cuentas individuales. «Activado»: cuenta con al menos una respuesta contada. Con pocas cuentas por cohorte (<em>n</em>), sirve para decidir seguir o parar, no para comparar variantes.</p>
 
-<h2>M-02 · Retención en la semana 4 (compuerta V1 → V2: 35 % seguir, 15 % parar)</h2>
-<table>
-  <tr><th>Cohorte</th><th>Activados</th><th>Volvieron (días 22–28)</th><th>%</th></tr>
-  {% for cohort, r in m.week4.items %}
-  <tr><td>{{ cohort }}</td><td>{{ r.den }}</td><td>{{ r.num }}</td><td>{{ r.pct|default:"—" }}</td></tr>
-  {% empty %}<tr><td colspan="4">Sin cuentas activadas todavía.</td></tr>{% endfor %}
-</table>
+<section class="dash-card">
+  <h2>M-01 · Activación en 24 h</h2>
+  <p class="dash-how">Qué parte de las cuentas nuevas respondió al menos una tarjeta en sus primeras 24 horas. Si es baja, el problema está en el arranque (registro y primera sesión), no en el hábito.</p>
+  {% for cohort, r in m.activation.items %}
+  <div class="meter-row">
+    <span>{{ cohort }}</span>
+    <div class="meter" role="img" aria-label="{{ cohort }}: {{ r.pct|pct_es }}"><span style="width: {{ r.pct|default_if_none:0|stringformat:'.1f' }}%"></span></div>
+    <span>{{ r.pct|pct_es }} <small>({{ r.num }} de {{ r.den }})</small></span>
+  </div>
+  {% empty %}<p class="dash-empty">Sin cuentas registradas todavía.</p>{% endfor %}
+</section>
 
-<h2>M-03 · Retención a 1, 7 y 28 días</h2>
-<table>
-  <tr><th>Cohorte</th><th>Día 1</th><th>Día 7</th><th>Día 28</th></tr>
-  {% for cohort, r in m.retention.items %}
-  <tr><td>{{ cohort }}</td>{% for n, v in r.items %}<td>{{ v.pct|default:"—" }} % ({{ v.num }}/{{ v.den }})</td>{% endfor %}</tr>
-  {% empty %}<tr><td colspan="4">Sin datos.</td></tr>{% endfor %}
-</table>
+<section class="dash-card">
+  <h2>M-02 · Retención en la semana 4 <small>(compuerta V1 → V2)</small></h2>
+  <p class="dash-how">Qué parte de los activados volvió a estudiar entre los días 22 y 28. Sobre la línea verde (35 %): seguir con V2. Bajo la roja (15 %) en dos clases distintas: parar. En medio: entrevistar a quienes se fueron y cambiar una sola cosa.</p>
+  {% if charts.week4 %}{{ charts.week4 }}{% else %}<p class="dash-empty">Sin cuentas activadas todavía.</p>{% endif %}
+  <details><summary>Ver como tabla</summary>
+  <table>
+    <tr><th>Cohorte</th><th>Activados</th><th>Volvieron (días 22–28)</th><th>%</th></tr>
+    {% for cohort, r in m.week4.items %}
+    <tr><td>{{ cohort }}</td><td>{{ r.den }}</td><td>{{ r.num }}</td><td>{{ r.pct|pct_es }}</td></tr>
+    {% empty %}<tr><td colspan="4">Sin cuentas activadas todavía.</td></tr>{% endfor %}
+  </table></details>
+</section>
 
-<h2>M-04 · Aciertos por intervalo programado (objetivo cercano a 90 %)</h2>
-<table>
-  <tr><th>Habilidad</th>{% for b in m.buckets %}<th>{{ b }} días</th>{% endfor %}</tr>
-  {% for skill, row in m.accuracy.items %}
-  <tr><td>{{ skill }}</td>{% for b, v in row.items %}<td>{{ v.pct|default:"—" }} % ({{ v.num }}/{{ v.den }})</td>{% endfor %}</tr>
-  {% empty %}<tr><td colspan="5">Sin repasos con intervalo todavía.</td></tr>{% endfor %}
-</table>
+<section class="dash-card">
+  <h2>M-03 · Retención a 1, 7 y 28 días</h2>
+  <p class="dash-how">Qué parte de los activados estudió justo el día 1, 7 y 28 después de registrarse. Cada grupo de barras es la curva de una cohorte: es normal que baje; fíjate en dónde cae de golpe.</p>
+  {% if charts.retention %}{{ charts.retention }}{% else %}<p class="dash-empty">Sin datos.</p>{% endif %}
+  <details><summary>Ver como tabla</summary>
+  <table>
+    <tr><th>Cohorte</th><th>Día 1</th><th>Día 7</th><th>Día 28</th></tr>
+    {% for cohort, r in m.retention.items %}
+    <tr><td>{{ cohort }}</td>{% for n, v in r.items %}<td>{{ v.pct|pct_es }} ({{ v.num }}/{{ v.den }})</td>{% endfor %}</tr>
+    {% empty %}<tr><td colspan="4">Sin datos.</td></tr>{% endfor %}
+  </table></details>
+</section>
 
-<h2>M-14 · Reparto de días cerrados</h2>
-<p>Activos: {{ m.days.active }} · Exentos: {{ m.days.exempt }} · Fallados: {{ m.days.missed }}</p>
+<section class="dash-card">
+  <h2>M-04 · Aciertos por intervalo programado</h2>
+  <p class="dash-how">Aciertos sobre respuestas contadas (sin refuerzos), según el intervalo que el calendario había programado; deben acercarse a la línea del {{ target|floatformat:"-1" }} % (retención objetivo). Muy por debajo, se olvida más de lo previsto; muy por encima, el calendario podría espaciar más.</p>
+  {% if charts.accuracy %}{{ charts.accuracy }}{% else %}<p class="dash-empty">Sin repasos con intervalo todavía.</p>{% endif %}
+  <details><summary>Ver como tabla</summary>
+  <table>
+    <tr><th>Habilidad</th>{% for b in m.buckets %}<th>{{ b }} días</th>{% endfor %}</tr>
+    {% for skill, cells in accuracy_rows %}
+    <tr><td>{{ skill }}</td>{% for v in cells %}<td>{{ v.pct|pct_es }} ({{ v.num }}/{{ v.den }})</td>{% endfor %}</tr>
+    {% empty %}<tr><td colspan="5">Sin repasos con intervalo todavía.</td></tr>{% endfor %}
+  </table></details>
+</section>
+
+<section class="dash-card">
+  <h2>M-07 · Sesiones completadas</h2>
+  <p class="dash-how">Sesiones completadas ÷ sesiones iniciadas, por habilidad. Si baja en una habilidad, sus sesiones son demasiado largas o difíciles de terminar.</p>
+  {% for skill, r in session_rows %}
+  <div class="meter-row">
+    <span>{{ skill }}</span>
+    <div class="meter" role="img" aria-label="{{ skill }}: {{ r.pct|pct_es }}"><span style="width: {{ r.pct|default_if_none:0|stringformat:'.1f' }}%"></span></div>
+    <span>{{ r.pct|pct_es }} <small>({{ r.num }} de {{ r.den }})</small></span>
+  </div>
+  {% empty %}<p class="dash-empty">Sin sesiones iniciadas todavía.</p>{% endfor %}
+</section>
+
+<section class="dash-card">
+  <h2>M-14 · Reparto de días cerrados</h2>
+  <p class="dash-how">Días cerrados según su estado: activo (estudió), exento (no había nada pendiente) o fallado (había pendientes y no estudió). Muchos exentos no son un problema: un día sin nada pendiente no rompe la racha (R-PRO-03).</p>
+  <p>Activos: {{ m.days.active }} · Exentos: {{ m.days.exempt }} · Fallados: {{ m.days.missed }}</p>
+</section>
+</div>
 {% endblock %}

@@ -1,15 +1,22 @@
 """Pruebas de HU-E00-02, HU-E14-01 y eventos del navegador."""
+import re
+import uuid
 from datetime import date, datetime, timedelta, timezone as tz
 
 from django.contrib.auth.models import Permission
 from django.db import transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
-from analytics.metrics import accuracy_by_interval, retention_by_day, week4_retention
+from analytics import charts
+from analytics.metrics import (
+    accuracy_by_interval, activation_24h, retention_by_day, sessions_completed, week4_retention,
+)
 from analytics.models import AccountKey, Event
 from analytics.schemas import FORBIDDEN_FIELDS, SCHEMAS
 from analytics.services import EventSchemaError, emit
 from hanzi_backend.testing import client_for, student
+from ops import params
+from ops.models import Parameter
 
 
 class E00Analytics(TestCase):
@@ -113,6 +120,20 @@ class E14Dashboard(TestCase):
         self.assertEqual((acc["1"]["num"], acc["1"]["den"]), (1, 2))
         self.assertEqual((acc["2-6"]["pct"], acc["21+"]["pct"], acc["7-20"]["den"]), (100.0, 100.0, 0))
 
+    def test_dashboard_survives_answers_without_skill(self):
+        # Un evento con skill nulo y otro sin la clave no deben tumbar el gráfico M-04.
+        now = datetime.now(tz.utc)
+        base = {"counted": True, "is_reinforcement": False, "scheduled_days": 1, "grade": "pass"}
+        Event.objects.create(name="answer_recorded", occurred_at=now, props={**base, "skill": None})
+        Event.objects.create(name="answer_recorded", occurred_at=now, props=base)
+        self.assertEqual(set(accuracy_by_interval()), {"?"})
+        user = student()
+        user.is_staff = True
+        user.save()
+        user.user_permissions.add(Permission.objects.get(codename="view_dashboard"))
+        self.client.force_login(user)
+        self.assertEqual(self.client.get("/admin/analytics/").status_code, 200)
+
     def test_e14_01_dashboard_staff_only(self):
         user = student()
         self.client.force_login(user)
@@ -122,3 +143,97 @@ class E14Dashboard(TestCase):
         self.assertEqual(self.client.get("/admin/analytics/").status_code, 403)
         user.user_permissions.add(Permission.objects.get(codename="view_dashboard"))
         self.assertEqual(self.client.get("/admin/analytics/").status_code, 200)
+
+    def test_m01_activation_24h(self):
+        # M-01: respuesta contada en las 24 h siguientes al registro ÷ cuentas registradas.
+        t0 = datetime(2026, 12, 1, 10, 0, tzinfo=tz.utc)
+        self.assertEqual(activation_24h(), {})
+
+        def account(cohort, *answers_at, counted=True):
+            key = uuid.uuid4()
+            Event.objects.create(name="account_registered", occurred_at=t0, account_key=key, cohort=cohort,
+                                 local_day=t0.date(), props={"has_cohort": True})
+            for delta in answers_at:
+                Event.objects.create(name="answer_recorded", occurred_at=t0 + delta, account_key=key, cohort=cohort,
+                                     local_day=(t0 + delta).date(), props={"counted": counted, "skill": "recognition"})
+
+        account("a", timedelta(hours=23, minutes=59))   # dentro de las 24 h
+        account("a", timedelta(hours=24))                # justo a las 24 h: entra
+        account("a", timedelta(hours=24, seconds=1))     # un segundo tarde
+        account("b", timedelta(hours=1), counted=False)  # respuesta no contada (p. ej. repaso libre)
+        account("b")                                     # nunca respondió, pero cuenta en el denominador
+        account("b", timedelta(hours=-1))                # respuesta anterior al registro
+        Event.objects.create(name="answer_recorded", occurred_at=t0, account_key=uuid.uuid4(),
+                             cohort="a", props={"counted": True})  # de una cuenta sin registro: se ignora
+
+        with self.assertNumQueries(2):  # solo eventos, nunca las tablas de cuentas
+            m = activation_24h()
+        self.assertEqual(list(m), ["a", "b", "(todas)"])
+        self.assertEqual((m["a"]["num"], m["a"]["den"], m["a"]["pct"]), (2, 3, 66.7))
+        self.assertEqual((m["b"]["num"], m["b"]["den"], m["b"]["pct"]), (0, 3, 0.0))
+        self.assertEqual((m["(todas)"]["num"], m["(todas)"]["den"], m["(todas)"]["pct"]), (2, 6, 33.3))
+
+    def test_m07_sessions_completed(self):
+        # M-07: session_completed ÷ session_started, por habilidad.
+        self.assertEqual(sessions_completed(), {})
+        for skill, started, completed in [("writing", 1, 1), ("recognition", 4, 3), ("listening", 2, 0)]:
+            for _ in range(started):
+                Event.objects.create(name="session_started", occurred_at=datetime.now(tz.utc), props={"skill": skill, "kind": "scheduled"})
+            for _ in range(completed):
+                Event.objects.create(name="session_completed", occurred_at=datetime.now(tz.utc), props={"skill": skill})
+        Event.objects.create(name="session_discarded", occurred_at=datetime.now(tz.utc), props={"skill": "recognition"})
+
+        with self.assertNumQueries(1):
+            m = sessions_completed()
+        self.assertEqual(list(m), ["recognition", "listening", "writing"])
+        self.assertEqual([(m[s]["num"], m[s]["den"], m[s]["pct"]) for s in m],
+                         [(3, 4, 75.0), (0, 2, 0.0), (1, 1, 100.0)])
+
+    def test_e14_01_dashboard_draws_svg_and_loads_nothing_from_outside(self):
+        d = date(2026, 12, 1)
+        self._account(d, [0, 22], cohort="clase-a")
+        self._account(d, [0], cohort="clase-b")
+        for days, grade in [(1, "pass"), (3, "fail"), (30, "pass")]:
+            Event.objects.create(name="answer_recorded", occurred_at=datetime.now(tz.utc),
+                                 props={"counted": True, "skill": "listening", "is_reinforcement": False,
+                                        "scheduled_days": days, "grade": grade})
+        Event.objects.create(name="session_started", occurred_at=datetime.now(tz.utc), props={"skill": "writing"})
+        Parameter.objects.update_or_create(key="fsrs_target_retention", defaults={"value": 0.85})
+        params.forget("fsrs_target_retention")
+        self.addCleanup(params.forget, "fsrs_target_retention")
+
+        owner = student()
+        owner.is_staff = True
+        owner.save()
+        owner.user_permissions.add(Permission.objects.get(codename="view_dashboard"))
+        self.client.force_login(owner)
+        html = self.client.get("/admin/analytics/").content.decode()
+
+        self.assertEqual(html.count('class="ch-svg"'), 3)  # M-02, M-03 y M-04
+        for text in ("✓ 35 %: seguir", "✗ 15 %: parar", "Objetivo 85 %", "clase-a", "M-07 · Sesiones completadas"):
+            self.assertIn(text, html)
+        # Nada se carga de fuera (D-41): solo rutas del propio servidor, sin CDN.
+        self.assertEqual(re.findall(r'(?:src|href|action)="(?:https?:)?//[^"]*"', html), [])
+        self.assertEqual(re.findall(r"url\(\s*['\"]?(?:https?:)?//", html), [])
+        self.assertTrue(all(s.startswith("/") for s in re.findall(r'<script[^>]*\ssrc="([^"]+)"', html)))
+
+
+class ChartTests(SimpleTestCase):
+    def test_e14_01_chart_escapes_cohort_names(self):
+        # El nombre de la cohorte llega en un enlace de registro: nunca debe poder inyectar marcado.
+        evil = '<img src=x onerror=alert(1)>"'
+        svg = charts.week4_chart({evil: {"num": 1, "den": 4, "pct": 25.0}})
+        self.assertNotIn("<img", svg)
+        self.assertIn("&lt;img", svg)
+        self.assertEqual(svg.count("<svg"), 1)
+
+    def test_e14_01_chart_without_data_draws_nothing(self):
+        self.assertEqual(charts.week4_chart({}), "")
+        self.assertEqual(charts.retention_chart({}), "")
+        self.assertEqual(charts.accuracy_chart({}, ["1", "2-6", "7-20", "21+"], 90), "")
+
+    def test_e14_01_chart_bars_follow_values(self):
+        svg = charts.week4_chart({"a": {"num": 0, "den": 4, "pct": 0.0}, "b": {"num": 4, "den": 4, "pct": 100.0}})
+        self.assertEqual(svg.count('class="bar f-one"'), 1)  # un 0 % no dibuja barra; la tabla y la ayuda sí lo dicen
+        self.assertIn("0 % (0 de 4)", svg)
+        self.assertIn("100 % (4 de 4)", svg)
