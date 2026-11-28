@@ -1,11 +1,13 @@
 """Pruebas de HU-E00-02, HU-E14-01 y eventos del navegador."""
+import re
 import uuid
 from datetime import date, datetime, timedelta, timezone as tz
 
 from django.contrib.auth.models import Permission
 from django.db import transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
+from analytics import charts
 from analytics.metrics import (
     accuracy_by_interval, activation_24h, retention_by_day, sessions_completed, week4_retention,
 )
@@ -13,6 +15,8 @@ from analytics.models import AccountKey, Event
 from analytics.schemas import FORBIDDEN_FIELDS, SCHEMAS
 from analytics.services import EventSchemaError, emit
 from hanzi_backend.testing import client_for, student
+from ops import params
+from ops.models import Parameter
 
 
 class E00Analytics(TestCase):
@@ -170,3 +174,52 @@ class E14Dashboard(TestCase):
         self.assertEqual(list(m), ["recognition", "listening", "writing"])
         self.assertEqual([(m[s]["num"], m[s]["den"], m[s]["pct"]) for s in m],
                          [(3, 4, 75.0), (0, 2, 0.0), (1, 1, 100.0)])
+
+    def test_e14_01_dashboard_draws_svg_and_loads_nothing_from_outside(self):
+        d = date(2026, 12, 1)
+        self._account(d, [0, 22], cohort="clase-a")
+        self._account(d, [0], cohort="clase-b")
+        for days, grade in [(1, "pass"), (3, "fail"), (30, "pass")]:
+            Event.objects.create(name="answer_recorded", occurred_at=datetime.now(tz.utc),
+                                 props={"counted": True, "skill": "listening", "is_reinforcement": False,
+                                        "scheduled_days": days, "grade": grade})
+        Event.objects.create(name="session_started", occurred_at=datetime.now(tz.utc), props={"skill": "writing"})
+        Parameter.objects.update_or_create(key="fsrs_target_retention", defaults={"value": 0.85})
+        params.forget("fsrs_target_retention")
+        self.addCleanup(params.forget, "fsrs_target_retention")
+
+        owner = student()
+        owner.is_staff = True
+        owner.save()
+        owner.user_permissions.add(Permission.objects.get(codename="view_dashboard"))
+        self.client.force_login(owner)
+        html = self.client.get("/admin/analytics/").content.decode()
+
+        self.assertEqual(html.count('class="ch-svg"'), 3)  # M-02, M-03 y M-04
+        for text in ("✓ 35 %: seguir", "✗ 15 %: parar", "Objetivo 85 %", "clase-a", "M-07 · Sesiones completadas"):
+            self.assertIn(text, html)
+        # Nada se carga de fuera (D-41): solo rutas del propio servidor, sin CDN.
+        self.assertEqual(re.findall(r'(?:src|href|action)="(?:https?:)?//[^"]*"', html), [])
+        self.assertEqual(re.findall(r"url\(\s*['\"]?(?:https?:)?//", html), [])
+        self.assertTrue(all(s.startswith("/") for s in re.findall(r'<script[^>]*\ssrc="([^"]+)"', html)))
+
+
+class ChartTests(SimpleTestCase):
+    def test_e14_01_chart_escapes_cohort_names(self):
+        # El nombre de la cohorte llega en un enlace de registro: nunca debe poder inyectar marcado.
+        evil = '<img src=x onerror=alert(1)>"'
+        svg = charts.week4_chart({evil: {"num": 1, "den": 4, "pct": 25.0}})
+        self.assertNotIn("<img", svg)
+        self.assertIn("&lt;img", svg)
+        self.assertEqual(svg.count("<svg"), 1)
+
+    def test_e14_01_chart_without_data_draws_nothing(self):
+        self.assertEqual(charts.week4_chart({}), "")
+        self.assertEqual(charts.retention_chart({}), "")
+        self.assertEqual(charts.accuracy_chart({}, ["1", "2-6", "7-20", "21+"], 90), "")
+
+    def test_e14_01_chart_bars_follow_values(self):
+        svg = charts.week4_chart({"a": {"num": 0, "den": 4, "pct": 0.0}, "b": {"num": 4, "den": 4, "pct": 100.0}})
+        self.assertEqual(svg.count('class="bar f-one"'), 1)  # un 0 % no dibuja barra; la tabla y la ayuda sí lo dicen
+        self.assertIn("0 % (0 de 4)", svg)
+        self.assertIn("100 % (4 de 4)", svg)
