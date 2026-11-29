@@ -16,7 +16,7 @@
 | Lista de escritura (书写字) | Sílabo oficial, transcrita en `content/pipeline/data/writing_list.json` | Qué caracteres entran en escritura y desde qué nivel (`R-ESC-10`) | Citar la fuente en créditos | Cargada con `load_writing_list`; 700 caracteres (50, 50 y 150 por nivel de HSK 3 a 6), cotejada con el sílabo |
 | Datos de trazos | Make Me a Hanzi (graphics), distribuidos por hanzi-writer-data 2.0.1 | Animación y práctica de escritura | Arphic Public License: conservar `ARPHICPL.TXT` sin alterar y atribuir en créditos; si se modifican, compartirlos igual | Servidos desde `/strokes` con `load_characters`; 700/700 de la lista tienen datos |
 | Significados en español, oraciones y traducciones | Generados con IA y revisados por una persona | Contenido propio | Revisión humana antes de publicar (`R-CON-07`) | Condiciones de uso comercial del proveedor **sin verificar** |
-| Audio | Síntesis de voz de Google (en gestión) | Audio de palabras y ejemplos | La que fije el proveedor | Condiciones de uso comercial **sin verificar** |
+| Audio | Azure AI Speech, voz `zh-CN-XiaoxiaoNeural` (D-51) | Audio de palabras y ejemplos | Avisar que la voz es sintética (créditos); no usar el audio para entrenar otra voz | Solo el plan de pago (S0) da uso comercial: el audio actual (Azure for Students, F0) es de desarrollo. Falta citar la cláusula de las Microsoft Product Terms |
 | Tema de cada palabra | Propuesto con la API de Claude (`classify_themes`) y revisado por el editor | Arma los mazos del sistema (D-49) | Revisión humana antes de usarlo | HSK 1 y 2 aprobados; HSK 3 a 6 en borrador |
 
 **Antes de abrir al público (V2)** hay que leer y anotar aquí las tres condiciones sin verificar. Mientras tanto no se cobra por el contenido.
@@ -34,7 +34,7 @@ Cada paso es un comando que se puede repetir sin duplicar nada: una segunda ejec
 | 3. `load_writing_list` y `load_characters` | Marca los caracteres de la lista de escritura con su nivel y enlaza sus datos de trazos; copia solo los JSON de los niveles pedidos a `frontend/public/strokes` | Caracteres; lista de los que no tienen trazos | R-CON-12, R-ESC-10 |
 | 4. `generate_drafts` | Genera acepciones, tres ejemplos por acepción y sus traducciones al idioma indicado | Un borrador de base y uno de contenido por idioma | R-CON-04, R-CON-07 |
 | 5. `validate_drafts` | Ejecuta las validaciones de la sección 3 | Resultado por borrador | R-CON-06 |
-| 6. `synthesize_audio` | Genera el audio de la palabra y de cada ejemplo que no lo tenga | Archivos de audio enlazados al borrador | R-CON-13 |
+| 6. `synthesize_audio` | Genera el audio de la palabra y de cada ejemplo que no lo tenga. Mientras no exista, `import_audio` carga audio ya sintetizado fuera del backend | Archivos de audio enlazados al borrador | R-CON-13, D-51 |
 | 7. Revisión en el panel | El editor lee, corrige y marca cada palabra | Borrador revisado; cada edición revalida | R-CON-06 |
 | 8. Publicar | Convierte el borrador en la versión publicada | Palabra visible y estudiable | R-CON-05 |
 | 9. `classify_themes` y revisión de temas | Propone el subtema de cada palabra; el editor lo corrige y aprueba en «Temas de palabras» | Temas aprobados | R-MAZ-02, D-49 |

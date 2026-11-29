@@ -1,0 +1,158 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .review-filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; margin-bottom: 16px; }
+  .review-filters label { display: block; font-weight: bold; margin-bottom: 4px; }
+  .review-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; }
+  .review-hanzi { font-size: 56px; line-height: 1.1; margin: 0; }
+  .review-pinyin { font-size: 22px; }
+  .review-meta { color: var(--body-quiet-color); }
+  .review-progress { margin: 8px 0 0; font-weight: bold; }
+  .review-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0; padding: 12px;
+                background: var(--darkened-bg); border: 1px solid var(--hairline-color); border-radius: 4px; }
+  .review-bar .button, .review-bar input[type=submit] { margin: 0; padding: 10px 16px; }
+  .review-bar input[disabled] { opacity: .5; cursor: not-allowed; }
+  .review-hint { color: var(--error-fg, #ba2121); }
+  .review-sense { border: 1px solid var(--hairline-color); border-radius: 4px; padding: 12px; margin-bottom: 12px; }
+  .review-sense h3 { margin: 0 0 4px; }
+  .review-pos { font-family: monospace; background: var(--darkened-bg); padding: 1px 6px; border-radius: 3px; }
+  .review-meaning { font-size: 18px; margin: 4px 0 10px; }
+  .review-example { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--hairline-color); }
+  .review-zh { font-size: 22px; }
+  .review-py, .review-tr { margin: 0; }
+  .review-validations { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+  .review-validations table { width: 100%; }
+  .review-ok { color: #16794a; } .review-fail { color: #b42318; font-weight: bold; } .review-unknown { color: var(--body-quiet-color); }
+  .review-note { color: var(--body-quiet-color); font-style: italic; }
+  .review-warn { color: #b42318; }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Inicio</a> &rsaquo;
+  <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a> &rsaquo;
+  <a href="{% url 'admin:content_word_changelist' %}">Palabras</a> &rsaquo; Revisión palabra por palabra
+</div>
+{% endblock %}
+
+{% block content %}
+<form method="get" class="review-filters" id="review-filters">
+  {% if filters.lang != "es" %}<input type="hidden" name="lang" value="{{ filters.lang }}">{% endif %}
+  <div>
+    <label for="f-level">Nivel</label>
+    <select name="level" id="f-level">
+      <option value="">todos</option>
+      {% for n in level_choices %}<option value="{{ n }}"{% if filters.level == n %} selected{% endif %}>HSK {{ n }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="f-validation">Validaciones</label>
+    <select name="validation" id="f-validation">
+      {% for value, label in validation_choices %}<option value="{{ value }}"{% if filters.validation == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="f-code">Código de validación fallida</label>
+    <select name="code" id="f-code">
+      <option value="">cualquiera</option>
+      {% for c in code_choices %}<option value="{{ c }}"{% if filters.code == c %} selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+  </div>
+  <div><input type="submit" value="Aplicar filtros"></div>
+</form>
+
+{% if card %}
+  {% with word=card.word %}
+  <div class="review-head">
+    <h2 class="review-hanzi" lang="zh">{{ word.hanzi }}</h2>
+    <span class="review-pinyin">{{ word.pinyin }}</span>
+    <span class="review-meta">HSK {{ word.hsk_level }} · n.º {{ word.syllabus_order }}</span>
+    {% if card.word_audio.url and not card.word_audio.placeholder %}<audio controls preload="none" src="{{ card.word_audio.url }}"></audio>
+    {% elif card.word_audio.placeholder %}<span class="review-note">audio de marcador (desarrollo)</span>
+    {% else %}<span class="review-warn">sin audio</span>{% endif %}
+  </div>
+  <p class="review-progress">
+    {% if pending_level == 1 %}Falta 1 por revisar{% else %}Faltan {{ pending_level }} por revisar{% endif %} en HSK {{ word.hsk_level }}
+    {% if filters.validation or filters.code %}<span class="review-meta">· {{ queue_total }} con este filtro</span>{% endif %}
+  </p>
+  <p class="review-meta">
+    Base: {% if card.base %}{% if card.base_is_draft %}borrador{% else %}<em>publicada</em> (sin borrador){% endif %} ({{ card.base.origin }}){% else %}sin base{% endif %}
+    · Contenido «{{ filters.lang }}»: {% if card.language %}{% if card.language_is_draft %}borrador{% else %}<em>publicado</em> (sin borrador){% endif %} ({{ card.language.origin }}){% else %}sin contenido{% endif %}
+    {% if card.is_correction %}· <strong>corrección de una palabra ya publicada</strong>{% endif %}
+  </p>
+  {% if card.language_on_other_base %}
+  {% if card.language_is_draft %}
+  <p class="review-warn">El borrador en «{{ filters.lang }}» traduce otra base distinta de la mostrada; no se publicará hasta que traduzca esta (R-CON-04).</p>
+  {% else %}
+  <p class="review-warn">El contenido en «{{ filters.lang }}» está publicado sobre la base anterior y no tiene borrador sobre esta: no se puede publicar la base hasta crearlo (R-CON-05).</p>
+  {% endif %}
+  {% endif %}
+
+  <form method="post" class="review-bar" id="review-actions">
+    {% csrf_token %}
+    <input type="hidden" name="word" value="{{ word.pk }}">
+    {% for k, v in hidden_params.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <input type="submit" class="default" name="publish" value="Publicar y siguiente"{% if not can_publish %} disabled{% endif %}>
+    {% if edit_url %}<a class="button" href="{{ edit_url }}">Editar</a>
+    {% else %}<span class="button" aria-disabled="true" title="Sin permiso para editar este borrador, o no hay borrador" style="opacity:.5">Editar</span>{% endif %}
+    <a class="button" href="{{ skip_url }}">Saltar</a>
+    {% if edit_language_url %}<a href="{{ edit_language_url }}">Editar traducciones</a>{% endif %}
+    {% if not card.has_draft %}<span class="review-hint">No hay borradores que publicar.</span>
+    {% elif card.failed_codes %}<span class="review-hint">Hay validaciones fallidas ({{ card.failed_codes|join:", " }}): corrige y guarda para poder publicar.</span>{% endif %}
+  </form>
+
+  {% for item in card.senses %}
+  <section class="review-sense">
+    <h3>Acepción {{ forloop.counter }}
+      {% if item.sense.pos %}<span class="review-pos">{{ item.sense.pos }}</span>{% else %}<span class="review-warn">sin categoría</span>{% endif %}
+      {% if item.sense.reading %}<span class="review-meta">· se lee {{ item.sense.reading }}</span>{% endif %}
+    </h3>
+    <p class="review-meaning">{% if item.meaning %}{{ item.meaning }}{% else %}<span class="review-warn">sin significado en «{{ filters.lang }}»</span>{% endif %}</p>
+    {% for ex in item.examples %}
+    <div class="review-example">
+      <div>
+        <div class="review-zh" lang="zh">{{ ex.zh }}</div>
+        <p class="review-py">{{ ex.pinyin }}</p>
+        <p class="review-tr">{% if ex.translation %}{{ ex.translation }}{% else %}<span class="review-warn">sin traducción</span>{% endif %}
+          {% if ex.stale %}<span class="review-warn">⚠ el chino cambió después de traducir</span>{% endif %}</p>
+      </div>
+      <div>
+        {% if ex.audio.url and not ex.audio.placeholder %}<audio controls preload="none" src="{{ ex.audio.url }}"></audio>
+        {% elif ex.audio.placeholder %}<span class="review-note">audio de marcador</span>
+        {% else %}<span class="review-warn">sin audio</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% empty %}
+  <p class="review-warn">La palabra no tiene acepciones.</p>
+  {% endfor %}
+
+  <h3>Validaciones</h3>
+  <div class="review-validations">
+    {% for layer in card.layers %}
+    <div>
+      <h4>{{ layer.title }} · {% if layer.is_draft %}borrador{% else %}publicada{% endif %}
+        {% if not layer.validated %}<span class="review-unknown">· sin validar</span>{% endif %}</h4>
+      <table>
+        {% for row in layer.rows %}
+        <tr>
+          <td class="{% if row.state == 'ok' %}review-ok{% elif row.state == 'failed' %}review-fail{% else %}review-unknown{% endif %}">
+            {% if row.state == "ok" %}✓{% elif row.state == "failed" %}✗{% else %}—{% endif %}
+          </td>
+          <td><code>{{ row.code }}</code></td>
+          <td>{{ row.detail }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% endfor %}
+  </div>
+  {% endwith %}
+{% else %}
+  <p class="review-progress">No quedan palabras por revisar{% if filters.level or filters.validation or filters.code %} con este filtro{% endif %}.</p>
+  {% if restart_url %}<p><a class="button" href="{{ restart_url }}">Volver al principio</a> · hay palabras antes de la que dejaste, por ejemplo las que saltaste.</p>{% endif %}
+  <p><a href="{% url 'admin:content_word_changelist' %}">Volver a la lista de palabras</a></p>
+{% endif %}
+{% endblock %}

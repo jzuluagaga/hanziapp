@@ -4,6 +4,10 @@ Pantallas del estudiante de **V1a y V1b**, conectadas a la API de Django (`../ba
 
 ## Arrancar
 
+Requiere Node 20.9 o superior y pnpm 10 (el lockfile es de pnpm 9/10). Si `pnpm` no está instalado:
+`corepack enable --install-directory ~/.local/bin && corepack install -g pnpm@10`
+(el corepack de Ubuntu no funciona con pnpm 12).
+
 ```bash
 pnpm install
 HANZI_API_URL=http://127.0.0.1:8000 pnpm dev   # http://localhost:3000
@@ -54,6 +58,6 @@ Navegador ──▶ /api/auth/{login,register,logout}  (src/app/api/auth)   ─�
 ## Pendiente
 
 - **Pruebas de extremo a extremo** (`e2e_*` de `../backend/Docs/historias/`): no existen todavía. Hacen falta Playwright y un backend de prueba.
-- **Audio:** sin proveedor de síntesis no hay archivos (`08-contenido.md` §1). En desarrollo, una dirección `tts:` usa la voz del navegador.
+- **Audio:** con el audio de desarrollo cargado (ver «Audio real en desarrollo» en el README del backend) suena Xiaoxiao; una dirección `tts:` sigue usando la voz del navegador. Falta el audio con derechos comerciales (D-51).
 - **Trazos:** se sirven desde `public/strokes` con `load_characters` (R-CON-12); si falta un JSON, la tarjeta y la ficha muestran su aviso. El texto de la licencia Arphic viaja en `public/strokes/ARPHICPL.TXT`.
 - **Registro enlazado desde la landing:** la landing enlaza a `/signup`, y R-CTA-10 lo quería sin enlazar. Falta decidir si se mantiene.

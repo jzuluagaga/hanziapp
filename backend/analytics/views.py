@@ -8,7 +8,9 @@ from rest_framework.views import APIView
 
 from hanzi_backend.exception_handlers import ApiError
 
-from . import metrics
+from ops import params
+
+from . import charts, metrics
 from .schemas import CLIENT_EVENTS, SCHEMAS
 from .services import EventSchemaError, emit
 
@@ -44,4 +46,16 @@ def dashboard(request):
     """Tablero del dueño (HU-E14-01): solo agregados por cohorte."""
     if not request.user.has_perm("analytics.view_dashboard"):
         raise PermissionDenied
-    return render(request, "analytics/dashboard.html", {"m": metrics.summary(), "title": "Retención y aprendizaje"})
+    m = metrics.summary()
+    target = round(100 * float(params.value("fsrs_target_retention")), 1)  # la línea de M-04 sigue al parámetro
+    drawn = {
+        "week4": charts.week4_chart(m["week4"]),
+        "retention": charts.retention_chart(m["retention"]),
+        "accuracy": charts.accuracy_chart(m["accuracy"], m["buckets"], target),
+    }
+    label = charts.SKILL_LABELS.get
+    return render(request, "analytics/dashboard.html", {
+        "m": m, "charts": drawn, "title": "Retención y aprendizaje", "target": target,
+        "accuracy_rows": [(label(s, s), [row[b] for b in m["buckets"]]) for s, row in m["accuracy"].items()],
+        "session_rows": [(label(s, s), ratio) for s, ratio in m["sessions"].items()],
+    })

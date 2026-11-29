@@ -46,6 +46,24 @@ python3 Docs/tools/verificar_docs.py --tests .,../frontend   # documentación y 
 
 `dev_publish_sample --level 1 --level 2` publica borradores **sin revisión** y con audio de marcador para probar el frontend. Solo corre con `DEBUG=True` y una base `*dev.sqlite3` (ver el README del frontend).
 
+### Audio real en desarrollo (D-51)
+
+El audio se sintetiza fuera del backend con Azure (voz `zh-CN-XiaoxiaoNeural`) y se carga con
+`import_audio`, que no llama al proveedor:
+
+```bash
+python manage.py import_audio ~/tts-eval/hsk1-3/manifest.json ~/tts-eval/hsk1-3/palabras_manifest.json \
+    --voice azure-xiaoxiao-dev-f0 --set-current
+```
+
+- Copia cada MP3 a `media/audio/zh/<voz>/<huella>.mp3` (ignorado por git) y crea el `AudioAsset`. Repetirlo no duplica nada.
+- Con `DEBUG=True`, Django sirve esa carpeta en `/media/audio/`. Pon en `.env`
+  `AUDIO_BASE_URL=http://127.0.0.1:8000/media/audio` para que la API devuelva direcciones completas.
+- Las palabras sueltas con un carácter de varias lecturas tienen su propio audio con el pinyin del sílabo
+  (texto `长|zhǎng`); la API lo prefiere al del hanzi.
+- La voz `azure-xiaoxiao-dev-f0` se generó con Azure for Students y el plan F0: **solo desarrollo**. Para publicar
+  hay que regenerar con una suscripción de pago y cambiar `content.audio_voice`.
+
 ---
 
 ## Contenido HSK
@@ -145,9 +163,9 @@ modelo, el esfuerzo, la versión del prompt y el lote del que salió.
 
 ## Pendiente
 
-- **Audio** (`synthesize_audio`): el proveedor será Google (en gestión);
-  falta verificar sus condiciones (08-contenido.md §1). Hasta entonces
-  `audio_present` falla y nada se puede publicar.
+- **Audio** (`synthesize_audio`): el proveedor es Azure (D-51, propuesta). Falta el comando que sintetiza
+  desde el backend, la suscripción de pago y citar la cláusula de uso comercial (08-contenido.md §1).
+  HSK 1 a 3 ya tienen audio de desarrollo cargado con `import_audio`.
 - Temas de HSK 3 a 6: clasificados en borrador, falta revisarlos y aprobarlos.
 
 ## Temas de las palabras (D-49)

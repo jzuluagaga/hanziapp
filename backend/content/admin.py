@@ -3,19 +3,29 @@ Panel del editor (D-13, HU-E13-03): revisar, editar (revalida) y publicar,
 palabra por palabra o por lote. Lo publicado no se edita: se abre una
 corrección (HU-E13-04).
 """
+from urllib.parse import urlencode
+
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef
+from django.http import Http404, HttpResponseNotAllowed, HttpResponseRedirect, QueryDict
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
 from django.utils.html import format_html, format_html_join
 
 from .models import (
     AudioAsset, ContentReport, Example, WordTheme, ExampleTranslation, GenerationJob, LanguageContentVersion, Sense,
     SenseTranslation, ThirdPartyGloss, ValidationResult, VersionStatus, Word, WordBaseVersion,
 )
+from .pipeline.checks import BASE_CODES, LANGUAGE_CODES
+from .services import review
 from .services.editorial import (
-    PublishError, editorial_status, publish_base, publish_language, start_correction,
+    EDITOR_PERMISSION, PublishError, editorial_status, publish_base, publish_language, publish_word, start_correction,
 )
 from .services.environment import build_environment
 from .services.validation import example_pinyin, validate_base, validate_language
+
+REVIEW_REASON = "Revisión palabra por palabra"
 
 
 def _validation_summary(version):
@@ -36,6 +46,75 @@ def _revalidate_base(base, env=None):
     validate_base(base, env)
     for lang in base.language_versions.filter(status=VersionStatus.DRAFT):
         validate_language(lang, env)
+
+
+def _failed_codes_summary(version):
+    """Códigos de las validaciones fallidas guardadas; usa lo ya cargado por `prefetch_related`."""
+    return ", ".join(r.code for r in version.validations.all() if not r.passed) or "—"
+
+
+class _FailedValidationFilter(admin.SimpleListFilter):
+    """Filtro lateral «Validación fallida», por código (08-contenido.md §3)."""
+
+    title = "validación fallida"
+    parameter_name = "failed_validation"
+    codes: list = []
+    version_field = ""
+
+    def lookups(self, request, model_admin):
+        return [("any", "cualquiera"), *[(c, c) for c in self.codes]]
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        if not value:
+            return queryset
+        failed = ValidationResult.objects.filter(**{self.version_field: OuterRef("pk")}, passed=False)
+        if value == "any":
+            return queryset.filter(Exists(failed))
+        if value not in self.codes:
+            return queryset.none()
+        return queryset.filter(Exists(failed.filter(code=value)))
+
+
+class BaseFailedValidationFilter(_FailedValidationFilter):
+    codes = BASE_CODES
+    version_field = "base_version"
+
+
+class LanguageFailedValidationFilter(_FailedValidationFilter):
+    codes = LANGUAGE_CODES
+    version_field = "language_version"
+
+
+def _review_url(filters, **extra):
+    params = {**filters.as_params(), **{k: v for k, v in extra.items() if v not in (None, "")}}
+    return reverse("admin:content_word_review") + (f"?{urlencode(params)}" if params else "")
+
+
+def _word_or_none(raw):
+    raw = str(raw or "")
+    return Word.objects.filter(pk=int(raw)).first() if raw.isascii() and raw.isdecimal() else None
+
+
+class _ReturnToReview:
+    """«Editar» desde la vista de revisión: tras guardar (que ya revalida) se vuelve a la misma palabra."""
+
+    def response_post_save_change(self, request, obj):
+        back = request.GET.get("_review")
+        if back is None:
+            return super().response_post_save_change(request, obj)
+        params = review.clean_params(QueryDict(back))
+        url = reverse("admin:content_word_review")
+        return HttpResponseRedirect(f"{url}?{urlencode(params)}" if params else url)
+
+    def response_change(self, request, obj):
+        # «Guardar y continuar editando» vuelve al mismo formulario: conserva `_review` para el «Guardar» final.
+        response = super().response_change(request, obj)
+        back = request.GET.get("_review")
+        if back is not None and "_continue" in request.POST and isinstance(response, HttpResponseRedirect):
+            sep = "&" if "?" in response["Location"] else "?"
+            response["Location"] += sep + urlencode({"_review": back})
+        return response
 
 
 class _ReadOnlyUnlessDraft:
@@ -90,6 +169,93 @@ class WordAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at")
     inlines = [ThirdPartyGlossInline]
     actions = ["action_start_correction"]
+    change_list_template = "admin/content/word_change_list.html"
+
+    def get_urls(self):
+        custom = [path("review/", self.admin_site.admin_view(self.review_view), name="content_word_review")]
+        return custom + super().get_urls()
+
+    # ───────────── Revisión palabra por palabra (HU-E13-03). Publicar es solo `publish_word`.
+
+    def review_view(self, request):
+        if not request.user.has_perm(EDITOR_PERMISSION):
+            raise PermissionDenied
+        if request.method == "POST":
+            return self._review_publish(request)
+        if request.method != "GET":
+            return HttpResponseNotAllowed(["GET", "POST"])
+
+        filters = review.ReviewFilters.from_params(request.GET)
+        current, after = None, None
+        asked = _word_or_none(request.GET.get("word"))
+        if asked is not None and review.has_drafts(asked, filters.lang):
+            current = asked  # volver desde «Editar» no depende de los filtros de validación
+        else:
+            if asked is not None:
+                self.message_user(request, f"{asked.hanzi} ya no tiene borradores por revisar.", messages.WARNING)
+            after = asked or _word_or_none(request.GET.get("after"))
+            current = review.next_in_queue(filters, after)
+
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Revisión palabra por palabra",
+            "opts": self.model._meta,
+            "filters": filters,
+            "hidden_params": filters.as_params(),
+            "level_choices": range(1, 7),
+            "validation_choices": review.VALIDATION_CHOICES,
+            "code_choices": review.ALL_CODES,
+            "card": None,
+            "restart_url": None,
+        }
+        if current is None and after is not None and review.next_in_queue(filters):
+            context["restart_url"] = _review_url(filters)
+        if current is not None:
+            card = review.build_card(current, filters.lang)
+            context.update(
+                card=card,
+                pending_level=review.pending_in_level(current.hsk_level, filters.lang),
+                queue_total=review.queue(filters).count(),
+                can_publish=card["has_draft"] and not card["failed_codes"] and not card["language_on_other_base"],
+                skip_url=_review_url(filters, after=current.pk),
+                **self._review_edit_urls(request, card, filters),
+            )
+        return TemplateResponse(request, "admin/content/word_review.html", context)
+
+    def _review_edit_urls(self, request, card, filters):
+        """Enlaces a los formularios actuales de los borradores, solo si el panel deja entrar a esa persona."""
+        back = "?" + urlencode({"_review": urlencode({"word": card["word"].pk, **filters.as_params()})})
+        urls = {}
+        for key, model, route, version, is_draft in (
+            ("base", WordBaseVersion, "admin:content_wordbaseversion_change", card["base"], card["base_is_draft"]),
+            ("language", LanguageContentVersion, "admin:content_languagecontentversion_change",
+             card["language"], card["language_is_draft"]),
+        ):
+            allowed = is_draft and self.admin_site._registry[model].has_change_permission(request, version)
+            urls[key] = reverse(route, args=[version.pk]) + back if allowed else None
+        return {"edit_url": urls["base"] or urls["language"],
+                "edit_language_url": urls["language"] if urls["base"] else None}
+
+    def _review_publish(self, request):
+        filters = review.ReviewFilters.from_params(request.POST)
+        word = _word_or_none(request.POST.get("word"))
+        if word is None:
+            raise Http404
+        if not review.has_drafts(word, filters.lang):
+            self.message_user(
+                request, f"{word.hanzi} ya no tiene borradores (¿la publicó otra persona?). Sigo con la siguiente.",
+                messages.WARNING,
+            )
+            return HttpResponseRedirect(_review_url(filters, after=word.pk))
+        try:
+            publish_word(word, filters.lang, request.user, reason=REVIEW_REASON)
+        except (PublishError, PermissionDenied) as e:
+            # publish_word es atómica y deshace su propia revalidación al fallar: se guarda aquí para mostrar el motivo real.
+            review.revalidate_drafts(word, filters.lang)
+            self.message_user(request, f"{word.hanzi}: {e}", messages.ERROR)
+            return HttpResponseRedirect(_review_url(filters, word=word.pk))
+        self.message_user(request, f"Publicada: {word.hanzi}.")
+        return HttpResponseRedirect(_review_url(filters, after=word.pk))
 
     @admin.display(description="base")
     def base_status(self, obj):
@@ -149,9 +315,9 @@ class _PublishActions:
 
 
 @admin.register(WordBaseVersion)
-class WordBaseVersionAdmin(_PublishActions, _ReadOnlyUnlessDraft, admin.ModelAdmin):
-    list_display = ("word", "status", "origin", "validations_col", "published_at", "published_by")
-    list_filter = ("status", "origin", "word__hsk_level")
+class WordBaseVersionAdmin(_PublishActions, _ReadOnlyUnlessDraft, _ReturnToReview, admin.ModelAdmin):
+    list_display = ("word", "status", "origin", "validations_col", "failed_codes_col", "published_at", "published_by")
+    list_filter = ("status", "origin", "word__hsk_level", BaseFailedValidationFilter)
     search_fields = ("word__hanzi",)
     readonly_fields = ("word", "status", "origin", "published_at", "published_by", "generation_meta")
     inlines = [SenseInline, BaseValidationInline]
@@ -163,6 +329,10 @@ class WordBaseVersionAdmin(_PublishActions, _ReadOnlyUnlessDraft, admin.ModelAdm
     @admin.display(description="validaciones")
     def validations_col(self, obj):
         return _validation_summary(obj)
+
+    @admin.display(description="códigos fallidos")
+    def failed_codes_col(self, obj):
+        return _failed_codes_summary(obj)
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
@@ -249,9 +419,10 @@ class ExampleTranslationInline(admin.TabularInline):
 
 
 @admin.register(LanguageContentVersion)
-class LanguageContentVersionAdmin(_PublishActions, _ReadOnlyUnlessDraft, admin.ModelAdmin):
-    list_display = ("word", "language", "status", "origin", "validations_col", "published_at", "published_by")
-    list_filter = ("language", "status", "origin", "word__hsk_level")
+class LanguageContentVersionAdmin(_PublishActions, _ReadOnlyUnlessDraft, _ReturnToReview, admin.ModelAdmin):
+    list_display = ("word", "language", "status", "origin", "validations_col", "failed_codes_col",
+                   "published_at", "published_by")
+    list_filter = ("language", "status", "origin", "word__hsk_level", LanguageFailedValidationFilter)
     search_fields = ("word__hanzi",)
     readonly_fields = ("word", "language", "base_version", "status", "origin", "published_at", "published_by",
                        "generation_meta")
@@ -264,6 +435,10 @@ class LanguageContentVersionAdmin(_PublishActions, _ReadOnlyUnlessDraft, admin.M
     @admin.display(description="validaciones")
     def validations_col(self, obj):
         return _validation_summary(obj)
+
+    @admin.display(description="códigos fallidos")
+    def failed_codes_col(self, obj):
+        return _failed_codes_summary(obj)
 
     def save_formset(self, request, form, formset, change):
         instances = formset.save(commit=False)
