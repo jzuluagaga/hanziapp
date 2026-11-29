@@ -148,6 +148,23 @@
 </section>
 
 <section class="dash-card">
+  <h2>M-10 · Escritura de memoria</h2>
+  <p class="dash-how">Solo respuestas de escritura de memoria (sin la práctica guiada). «Recordé» es la proporción de aciertos; la distribución de trazos errados y la comparativa con y sin pista dicen si la pista sostiene el recuerdo o lo sustituye.</p>
+  <p>Recordé: {{ m.writing.recall.pct|pct_es }} <small>({{ m.writing.recall.num }} de {{ m.writing.recall.den }} respuestas de memoria)</small></p>
+  <table>
+    <tr><th>Trazos errados</th><th>Respuestas</th><th>%</th></tr>
+    {% for label, v in m.writing.misses.items %}
+    <tr><td>{{ label }}</td><td>{{ v.count }}</td><td>{{ v.pct|pct_es }}</td></tr>
+    {% endfor %}
+  </table>
+  <table>
+    <tr><th>Pista</th><th>Recordé</th><th>%</th></tr>
+    <tr><td>Sí</td><td>{{ m.writing.hint.used.num }}/{{ m.writing.hint.used.den }}</td><td>{{ m.writing.hint.used.pct|pct_es }}</td></tr>
+    <tr><td>No</td><td>{{ m.writing.hint.not_used.num }}/{{ m.writing.hint.not_used.den }}</td><td>{{ m.writing.hint.not_used.pct|pct_es }}</td></tr>
+  </table>
+</section>
+
+<section class="dash-card">
   <h2>M-14 · Reparto de días cerrados</h2>
   <p class="dash-how">Días cerrados según su estado: activo (estudió), exento (no había nada pendiente) o fallado (había pendientes y no estudió). Muchos exentos no son un problema: un día sin nada pendiente no rompe la racha (R-PRO-03).</p>
   <p>Activos: {{ m.days.active }} · Exentos: {{ m.days.exempt }} · Fallados: {{ m.days.missed }}</p>

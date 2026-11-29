@@ -5,8 +5,10 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("../src/", import.meta.url).pathname;
+// fileURLToPath y no `.pathname`: en Windows la ruta llega como `/C:/…` y `join` la duplica.
+const root = fileURLToPath(new URL("../src/", import.meta.url));
 const keysOf = (file) => new Set([...readFileSync(join(root, "lib/i18n", file), "utf8").matchAll(/^\s+"([^"]+)":/gm)].map((m) => m[1]));
 let failed = 0;
 const fail = (test, msg) => {

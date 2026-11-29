@@ -24,6 +24,14 @@ export default function CreditsPage() {
             </li>
           ))}
         </ul>
+        <a
+          href="/strokes/ARPHICPL.TXT"
+          target="_blank"
+          rel="noreferrer"
+          className="mt-3 block rounded-2xl bg-surface px-4 py-3.5 text-center text-[15px] font-semibold underline"
+        >
+          {t("credits.strokesLicense")}
+        </a>
       </Container>
     </div>
   );
