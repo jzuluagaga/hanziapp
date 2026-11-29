@@ -6,7 +6,7 @@ Comprueba las condiciones automatizables de 08-contenido.md §5:
   1. palabras del sílabo publicadas en el idioma (100 %).
   2. versiones publicadas sin revisor o con validaciones fallidas (Q-23).
   3. palabras publicadas sin audio de la palabra o de alguno de sus ejemplos.
-  4. caracteres de la lista de escritura del nivel sin datos de trazos.
+  4. caracteres del nivel (lista de escritura y palabras) sin datos de trazos.
 
 Termina con "LISTO" (código 0) o "NO LISTO" (código 1).
 """
@@ -19,7 +19,7 @@ from django.db.models import Q
 from content.models import (
     Character, Example, LanguageContentVersion, VersionStatus, Word, WordBaseVersion,
 )
-from content.services.reading import audio_urls, published_counts, syllabus_totals
+from content.services.reading import audio_urls, level_characters, published_counts, syllabus_totals
 
 SHOW = 20
 
@@ -108,12 +108,15 @@ class Command(BaseCommand):
                 missing_audio.append(version.word.hanzi)
         missing_audio = list(dict.fromkeys(missing_audio))
 
-        # 4. Caracteres de la lista de escritura sin datos de trazos.
-        no_strokes = list(
-            Character.objects.filter(writing_level=level, has_stroke_data=False)
-            .order_by("writing_order", "char")
-            .values_list("char", flat=True)
-        )
+        # 4. Caracteres del nivel (lista de escritura y palabras) sin datos de trazos o sin
+        #    enlazar: la ficha de cada palabra anima todos sus caracteres.
+        needed = level_characters([level])
+        linked = dict(Character.objects.filter(char__in=list(needed)).values_list("char", "has_stroke_data"))
+        no_strokes = [
+            char if char in linked else f"{char} (sin enlazar: falta load_characters)"
+            for char in sorted(needed)
+            if not linked.get(char, False)
+        ]
 
         pending = len(missing_words) + len(q23) + len(missing_audio) + len(no_strokes)
         if total == 0:

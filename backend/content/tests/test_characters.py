@@ -8,6 +8,7 @@ from django.core.management import call_command
 from django.test import TestCase
 
 from content.models import Character
+from hanzi_backend.testing import make_word
 
 
 def write_json(folder: Path, char: str, data: dict | None = None) -> None:
@@ -54,7 +55,7 @@ class LoadCharacters(TestCase):
         self.run_command(1)
         output = self.run_command(1)
 
-        self.assertIn("Filas actualizadas: 0", output)
+        self.assertIn("Filas creadas o actualizadas: 0", output)
         self.assertIn("Archivos copiados: 0", output)
 
     def test_load_characters_copies_only_needed_files(self):
@@ -71,3 +72,21 @@ class LoadCharacters(TestCase):
         outside.refresh_from_db()
         self.assertFalse(other_level.has_stroke_data)
         self.assertFalse(outside.has_stroke_data)
+
+    def test_load_characters_covers_word_characters(self):
+        # La ficha anima todos los caracteres de la palabra, no solo los de la lista de escritura.
+        Character.objects.create(char="一", writing_level=1, writing_order=1, has_stroke_data=False)
+        make_word(1, 1, "猫咪", publish=None, writing=False)
+        make_word(2, 1, "龙", publish=None, writing=False)
+        for char in ("一", "猫", "龙"):
+            write_json(self.source, char)
+
+        output = self.run_command(1)
+
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["一.json", "猫.json"])
+        cat = Character.objects.get(char="猫")
+        self.assertTrue(cat.has_stroke_data)
+        self.assertIsNone(cat.writing_level)
+        self.assertFalse(Character.objects.get(char="咪").has_stroke_data)
+        self.assertFalse(Character.objects.filter(char="龙").exists())
+        self.assertIn("咪(HSK 1)", output)

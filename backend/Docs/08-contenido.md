@@ -14,7 +14,7 @@
 | Glosa en inglés por palabra | Listas de un tercero (Mandarin Bean) | **Solo interno**, como ancla de significado al generar (`R-CON-02`) | No mostrar ni redistribuir | Términos de uso **sin verificar** |
 | Entradas de diccionario | CC-CEDICT | Solo interno, como contraste al revisar | Si algún día se muestra: atribución y misma licencia para lo derivado | Licencia Creative Commons Atribución-CompartirIgual |
 | Lista de escritura (书写字) | Sílabo oficial, transcrita en `content/pipeline/data/writing_list.json` | Qué caracteres entran en escritura y desde qué nivel (`R-ESC-10`) | Citar la fuente en créditos | Cargada con `load_writing_list`; 700 caracteres (50, 50 y 150 por nivel de HSK 3 a 6), cotejada con el sílabo |
-| Datos de trazos | Make Me a Hanzi (graphics), distribuidos por hanzi-writer-data 2.0.1 | Animación y práctica de escritura | Arphic Public License: conservar `ARPHICPL.TXT` sin alterar y atribuir en créditos; si se modifican, compartirlos igual | Servidos desde `/strokes` con `load_characters`; 700/700 de la lista tienen datos |
+| Datos de trazos | Make Me a Hanzi (graphics), distribuidos por hanzi-writer-data 2.0.1 | Animación y práctica de escritura | Arphic Public License: conservar `ARPHICPL.TXT` sin alterar y atribuir en créditos; si se modifican, compartirlos igual | Servidos desde `/strokes` con `load_characters`: solo los caracteres de los niveles cargados (hoy HSK 1 y 2: lista de escritura y palabras). hanzi-writer-data cubre los 700 de la lista y los 1.940 de las palabras del sílabo |
 | Significados en español, oraciones y traducciones | Generados con IA y revisados por una persona | Contenido propio | Revisión humana antes de publicar (`R-CON-07`) | Condiciones de uso comercial del proveedor **sin verificar** |
 | Audio | Azure AI Speech, voz `zh-CN-XiaoxiaoNeural` (D-51) | Audio de palabras y ejemplos | Avisar que la voz es sintética (créditos); no usar el audio para entrenar otra voz | Solo el plan de pago (S0) da uso comercial: el audio actual (Azure for Students, F0) es de desarrollo. Falta citar la cláusula de las Microsoft Product Terms |
 | Tema de cada palabra | Propuesto con la API de Claude (`classify_themes`) y revisado por el editor | Arma los mazos del sistema (D-49) | Revisión humana antes de usarlo | HSK 1 y 2 aprobados; HSK 3 a 6 en borrador |
@@ -41,7 +41,7 @@ Cada paso es un comando que se puede repetir sin duplicar nada: una segunda ejec
 | 10. `build_system_decks` | Arma los mazos del nivel: por tema si todos sus temas están aprobados | Mazos del sistema | R-MAZ-02 |
 | 11. `check_level_ready` | Comprueba la lista de la sección 5 | Informe del nivel | R-CON-16 |
 
-`load_characters <carpeta> --level 1 --level 2` espera la carpeta de `hanzi-writer-data` con un JSON por carácter y no toca `writing_level`; `check_level_ready --level 1 [--language es]` sale con código 1 si falta algo (sección 5).
+`load_characters <carpeta> --level 1 --level 2` espera la carpeta de `hanzi-writer-data` con un JSON por carácter; enlaza y copia los caracteres de la lista de escritura **y de las palabras** de esos niveles (la ficha anima todos los caracteres de la palabra) y no toca `writing_level`; `check_level_ready --level 1 [--language es]` sale con código 1 si falta algo (sección 5).
 
 El pinyin de la palabra viene del sílabo y no se recalcula a partir del hanzi. El pinyin de los ejemplos se genera con las reglas de cambio de tono ya resueltas en la tubería y lo confirma la revisión.
 

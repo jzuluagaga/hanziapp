@@ -38,7 +38,8 @@ class CheckLevelReady(TestCase):
         no_audio = make_word(1, 3, "水", publish="es", audio=False)
         no_reviewer = make_word(1, 4, "茶", publish="es")
         failed = make_word(1, 5, "好", publish="es")
-        self.set_reviewer(complete, no_audio, failed)
+        unlinked = make_word(1, 6, "猫", publish="es", writing=False)  # fuera de la lista y sin load_characters
+        self.set_reviewer(complete, no_audio, failed, unlinked)
         ValidationResult.objects.create(
             base_version=failed.base_versions.get(status=VersionStatus.PUBLISHED),
             code="word_in_example", passed=False,
@@ -57,6 +58,7 @@ class CheckLevelReady(TestCase):
         self.assertIn(no_audio.hanzi, output)
         self.assertIn("Sin datos de trazos", output)
         self.assertIn("水", output)
+        self.assertIn("猫 (sin enlazar", output)
 
     def test_check_level_ready_passes_complete_level(self):
         words = [make_word(1, i + 1, HANZI[i], publish="es") for i in range(3)]

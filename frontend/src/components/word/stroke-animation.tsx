@@ -50,12 +50,12 @@ export function StrokeAnimation({ char, size = 132 }: { char: string; size?: num
     <div className="flex flex-col items-center gap-2">
       <div className="relative rounded-2xl bg-card" style={{ width: size, height: size }}>
         <CharGrid />
-        {error ? (
+        {/* El div sigue montado aunque haya error: si cambia `char`, el efecto necesita su ref. */}
+        <div ref={ref} className="relative" hidden={error} />
+        {error && (
           <p className="absolute inset-0 grid place-items-center p-3 text-center text-xs font-bold text-error">
             {t("word.strokes.loadError")}
           </p>
-        ) : (
-          <div ref={ref} className="relative" />
         )}
       </div>
       {!error && (
