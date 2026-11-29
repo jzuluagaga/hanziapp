@@ -1,6 +1,6 @@
 # E02 · Crear cuenta y empezar
 
-**Tope de extensión:** 160 líneas. **Estado:** primera versión (22 nov 2026). En V1 solo se detallan HU-E02-01 y HU-E02-02.
+**Tope de extensión:** 160 líneas. **Estado:** primera versión (22 nov 2026). En V1 solo se detallan HU-E02-01, HU-E02-02 y HU-E02-03.
 
 ---
 
@@ -42,4 +42,25 @@
 - **Guardado:** no aplica.
 - **Analítica:** `login_succeeded`, `login_failed`, `password_reset_completed`.
 - **Datos personales:** guarda los intentos fallidos por correo durante la ventana de bloqueo; no se guarda la dirección de red en eventos.
-- **Fuera de alcance:** acceso con Google (`HU-E02-03`, V2).
+- **Fuera de alcance:** acceso con Google (`HU-E02-03`, V1b).
+
+### HU-E02-03 · Entrar con Google
+**Como** alumno **quiero** entrar, o crear mi cuenta, con mi cuenta de Google **para** empezar a estudiar sin inventar otra contraseña.
+**Corte:** V1b · **Tipo:** U · **Reglas:** R-CTA-05, R-CTA-06, R-CTA-07, R-CTA-10, R-DAT-01, R-DAT-02, R-DAT-11 · **Necesita:** HU-E02-01, HU-E02-02
+
+| # | Criterio de aceptación | Prueba |
+|---|---|---|
+| 1 | Dado un correo verificado por Google que coincide con una cuenta existente, cuando entra con Google, entonces accede a esa cuenta y recibe sus credenciales | `test_e02_03_links_existing_verified_account` |
+| 2 | Dado un correo que Google no declara verificado, cuando intenta entrar, entonces se rechaza y no se crea ni se accede a ninguna cuenta | `test_e02_03_unverified_email_rejected` |
+| 3 | Dado un token inválido, vencido o emitido para otro cliente, cuando se envía, entonces se rechaza | `test_e02_03_invalid_token_rejected` |
+| 4 | Dado un correo sin cuenta, cuando entra con Google sin haber aceptado la política vigente ni declarado la mayoría de edad, entonces no se crea la cuenta y se pide ese consentimiento con `google_consent_required` | `test_e02_03_new_account_requires_policy_and_adult` |
+| 5 | Dado un correo sin cuenta con la política aceptada y la mayoría de edad declarada, cuando se confirma, entonces la cuenta queda igual que una creada por correo (perfil, concesión Free, aceptación de la política y un consentimiento por finalidad), con el correo verificado y sin contraseña utilizable | `test_e02_03_new_account_like_email_signup` |
+| 6 | Dado el registro cerrado (`signup_mode`), cuando un correo sin cuenta entra con Google, entonces no se crea la cuenta | `test_e02_03_signup_closed_blocks_new_accounts` |
+| 7 | Dado el botón de Google en acceso y registro, cuando la persona lo usa, entonces entra y llega a «Hoy» | `e2e_e02_03_google_button_signs_in` |
+
+- **Derechos:** toda cuenta nueva por Google recibe la concesión por defecto Free (`R-DER-05`); entrar no consulta ninguna capacidad.
+- **Idioma:** claves `auth.google.*` para el botón y las de error; las casillas de consentimiento reutilizan las de `signup.*`; no depende del idioma de estudio.
+- **Guardado:** si la red cae, no se crea nada a medias: la cuenta, su perfil, su concesión y sus consentimientos se crean en una sola transacción. El token de Google no se guarda en ningún lado; si caduca antes de confirmar, la persona vuelve a pulsar el botón.
+- **Analítica:** `login_succeeded`, `account_registered`, `policy_accepted`.
+- **Datos personales:** correo verificado y nombre que entrega Google, más la aceptación y los consentimientos; no se guarda el token ni el identificador de Google; se borran con la cuenta (`HU-E10-03`). Google queda como proveedor de acceso en la política de datos (`R-DAT-11`).
+- **Fuera de alcance:** vincular o desvincular Google desde el perfil; entrar con un correo de Google distinto al de la cuenta; otros proveedores; verificación de correo para cuentas creadas con contraseña (`HU-E02-04`).

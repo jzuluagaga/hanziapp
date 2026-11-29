@@ -40,5 +40,5 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>("PUT", `/api/v1${path}`, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", `/api/v1${path}`, body ?? {}),
   del: <T>(path: string, body?: unknown) => request<T>("DELETE", `/api/v1${path}`, body ?? {}),
-  auth: (action: "login" | "register" | "logout", body?: unknown) => request<{ ok: true }>("POST", `/api/auth/${action}`, body ?? {}),
+  auth: (action: "login" | "register" | "google" | "logout", body?: unknown) => request<{ ok: true }>("POST", `/api/auth/${action}`, body ?? {}),
 };

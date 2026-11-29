@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from google.auth.transport import requests as google_requests
@@ -55,6 +56,13 @@ class RegisterSerializer(serializers.Serializer):
     timezone = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
 
 
+class GoogleConsentSerializer(serializers.Serializer):
+    policy_version = serializers.CharField(allow_blank=True, default="")
+    is_adult = serializers.BooleanField(default=False)
+    reminder_consent = serializers.BooleanField(default=False)
+    timezone = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
+
+
 class RegisterView(AuthView):
     def post(self, request):
         s = RegisterSerializer(data=request.data)
@@ -81,7 +89,13 @@ class LoginView(AuthView):
 
 
 class GoogleAuthView(AuthView):
-    """Acceso con Google (HU-E02-03, V2). Sin aceptación de política: se pedirá al entrar (R-DAT-01)."""
+    """Acceso y registro con Google (HU-E02-03, R-CTA-07).
+
+    El `id_token` solo se verifica: no se guarda ni se registra en ningún lado.
+    - Cuenta existente con ese correo: entra (y su correo queda verificado).
+    - Sin cuenta y sin `policy_version` ni `is_adult`: 409 `google_consent_required` con el correo.
+    - Sin cuenta y con ambos: crea la cuenta por el mismo camino que el registro por correo.
+    """
 
     def post(self, request):
         token = request.data.get("id_token")
@@ -91,14 +105,29 @@ class GoogleAuthView(AuthView):
             idinfo = google_id_token.verify_oauth2_token(token, google_requests.Request(), settings.GOOGLE_CLIENT_ID)
         except ValueError:
             raise ApiError("not_authenticated", 401)
-        email = (idinfo.get("email") or "").lower()
-        if not email or not idinfo.get("email_verified"):  # R-CTA-07
+        email = (idinfo.get("email") or "").strip().lower()
+        if not email or idinfo.get("email_verified") not in (True, "true"):  # R-CTA-07
             raise ApiError("not_authenticated", 401)
+
         user = CustomUser.objects.filter(email__iexact=email).first()
-        if user is None:
-            raise ApiError("google_signup_not_available", 403)  # el registro con Google llega en V2
-        if user.suspended_at:
-            raise ApiError("account_suspended", 403)
+        if user is not None:
+            if user.suspended_at:
+                raise ApiError("account_suspended", 403)
+            if user.email_verified_at is None:  # un correo verificado por Google queda verificado (R-CTA-07)
+                user.email_verified_at = timezone.now()
+                user.save(update_fields=["email_verified_at"])
+        else:
+            services.ensure_signup_open()
+            if "policy_version" not in request.data and "is_adult" not in request.data:
+                raise ApiError("google_consent_required", 409, email=email)
+            s = GoogleConsentSerializer(data=request.data)
+            s.is_valid(raise_exception=True)
+            d = s.validated_data
+            name = (idinfo.get("name") or "").strip() or email.split("@")[0]
+            user = services.register_with_google(
+                name=name, email=email, policy_version=d["policy_version"], is_adult=d["is_adult"],
+                reminder_consent=d["reminder_consent"], tz=d["timezone"],
+            )
         emit("login_succeeded", user, method="google")
         return Response(tokens_for_user(user))
 

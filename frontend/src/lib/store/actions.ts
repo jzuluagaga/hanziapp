@@ -44,7 +44,7 @@ export async function loadMe(): Promise<Me | null> {
   }
 }
 
-export type AuthResult = { ok: true } | { ok: false; key: string };
+export type AuthResult = { ok: true } | { ok: false; key: string; email?: string };
 
 const authError = (e: unknown): AuthResult => ({ ok: false, key: e instanceof ApiError ? e.key : "generic" });
 
@@ -77,6 +77,39 @@ export async function register(input: { name: string; email: string; password: s
     await loadMe();
     return { ok: true };
   } catch (e) {
+    return authError(e);
+  }
+}
+
+/**
+ * HU-E02-03. Sin `consent`, una cuenta nueva responde `google_consent_required` con el correo de Google;
+ * se reenvía el mismo `id_token` con la política, la mayoría de edad y el recordatorio (R-CTA-05, R-DAT-02).
+ * El token solo vive en memoria mientras la persona decide: no se guarda.
+ */
+export async function loginWithGoogle(
+  idToken: string,
+  consent?: { policyVersion: string; isAdult: boolean; reminderConsent: boolean },
+): Promise<AuthResult> {
+  try {
+    await api.auth("google", {
+      id_token: idToken,
+      ...(consent
+        ? {
+            policy_version: consent.policyVersion,
+            is_adult: consent.isAdult,
+            reminder_consent: consent.reminderConsent,
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          }
+        : {}),
+    });
+    resetDb({ config: getDb().config });
+    await loadMe();
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof ApiError && e.key === "google_consent_required") {
+      const detail = e.body.detail as { email?: string } | undefined;
+      return { ok: false, key: e.key, email: detail?.email };
+    }
     return authError(e);
   }
 }

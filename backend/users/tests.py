@@ -1,5 +1,6 @@
 """Pruebas de E02 y E10-01 (Docs/historias/)."""
 from datetime import datetime, timedelta, timezone as tz
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -130,6 +131,109 @@ class E02Access(TestCase):
 
     def test_password_hasher(self):
         self.assertTrue(self.user.password.startswith(("pbkdf2_sha256$", "argon2")))
+
+
+GOOGLE_VERIFY = "users.views.google_id_token.verify_oauth2_token"
+
+
+def google_claims(email="ana@example.com", verified=True, name="Ana Google"):
+    return {"email": email, "email_verified": verified, "name": name, "aud": "test"}
+
+
+@override_settings(GOOGLE_CLIENT_ID="test")
+class E02Google(TestCase):
+    """HU-E02-03. Ninguna prueba llama a Google: la verificación del token se simula."""
+
+    def google(self, claims=None, *, token="token-de-prueba", **body):
+        with mock.patch(GOOGLE_VERIFY, return_value=claims or google_claims()) as verify:
+            r = client_for().post("/api/v1/auth/google", {"id_token": token, **body}, format="json")
+        return r, verify
+
+    def consent(self, **over):
+        return {"policy_version": params.value("data_policy_version"), "is_adult": True, **over}
+
+    def test_e02_03_links_existing_verified_account(self):
+        user = student()
+        self.assertIsNone(user.email_verified_at)
+        r, verify = self.google(google_claims(email="ANA@example.com"))
+        self.assertEqual((r.status_code, set(r.json())), (200, {"access", "refresh"}))
+        verify.assert_called_once()
+        self.assertEqual(verify.call_args.args[2], "test")  # se exige que el token sea para nuestro cliente
+        self.assertEqual(User.objects.count(), 1)
+        user.refresh_from_db()
+        self.assertIsNotNone(user.email_verified_at)  # R-CTA-07
+        self.assertTrue(user.has_usable_password())  # su contraseña sigue sirviendo
+        self.assertTrue(Event.objects.filter(name="login_succeeded", props__method="google").exists())
+        # La cuenta suspendida sigue sin entrar.
+        user.suspended_at = datetime.now(tz.utc)
+        user.save()
+        self.assertEqual(self.google()[0].json()["error"], "account_suspended")
+
+    def test_e02_03_unverified_email_rejected(self):
+        for existing in (False, True):
+            if existing:
+                student()
+            r, _ = self.google(google_claims(verified=False), **self.consent())
+            self.assertEqual((r.status_code, r.json()["error"]), (401, "not_authenticated"))
+            self.assertEqual(User.objects.count(), 1 if existing else 0)
+        self.assertFalse(Event.objects.filter(name="login_succeeded").exists())
+
+    def test_e02_03_invalid_token_rejected(self):
+        with mock.patch(GOOGLE_VERIFY, side_effect=ValueError("Token expired")):
+            r = client_for().post("/api/v1/auth/google", {"id_token": "vencido", **self.consent()}, format="json")
+        self.assertEqual((r.status_code, r.json()["error"]), (401, "not_authenticated"))
+        with mock.patch(GOOGLE_VERIFY, side_effect=ValueError("Wrong recipient")):  # emitido para otro cliente
+            r = client_for().post("/api/v1/auth/google", {"id_token": "otro-cliente"}, format="json")
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(client_for().post("/api/v1/auth/google", {}, format="json").status_code, 401)  # sin token
+        with override_settings(GOOGLE_CLIENT_ID=""):  # sin cliente configurado no hay acceso con Google
+            self.assertEqual(self.google()[0].status_code, 401)
+        self.assertFalse(User.objects.exists())
+
+    def test_e02_03_new_account_requires_policy_and_adult(self):
+        r, _ = self.google()
+        self.assertEqual((r.status_code, r.json()), (409, {"error": "google_consent_required",
+                                                           "detail": {"email": "ana@example.com"}}))
+        self.assertEqual(self.google(policy_version="", is_adult=True)[0].json()["error"], "policy_not_accepted")
+        self.assertEqual(self.google(**self.consent(policy_version="1999-01"))[0].json()["error"], "policy_not_accepted")
+        self.assertEqual(self.google(policy_version=params.value("data_policy_version"))[0].json()["error"], "adult_required")
+        self.assertEqual(self.google(**self.consent(is_adult=False))[0].json()["error"], "adult_required")
+        self.assertFalse(User.objects.exists())
+
+    def test_e02_03_new_account_like_email_signup(self):
+        r, _ = self.google(**self.consent(timezone="America/Lima"))
+        self.assertEqual((r.status_code, set(r.json())), (200, {"access", "refresh"}))
+        u = User.objects.get()
+        self.assertEqual(u.email, "ana@example.com")
+        self.assertEqual((u.profile.name, u.profile.ui_language_id, u.profile.study_language_id, u.profile.timezone),
+                         ("Ana Google", "es", "es", "America/Lima"))
+        self.assertEqual(u.profile.new_limit_recognition, 10)
+        self.assertEqual(Grant.objects.get(account=u).plan_code, "free")
+        self.assertEqual(PolicyAcceptance.objects.get(account=u).version, params.value("data_policy_version"))
+        current = {c.purpose: c.granted for c in Consent.objects.filter(account=u)}
+        self.assertEqual(current, {"general": True, "reminder_email": False, "voice_recording": False})
+        self.assertIsNotNone(u.email_verified_at)
+        self.assertFalse(u.has_usable_password())
+        self.assertEqual(set(Event.objects.values_list("name", flat=True)),
+                         {"account_registered", "policy_accepted", "login_succeeded"})
+        self.assertTrue(Event.objects.filter(name="login_succeeded", props__method="google").exists())
+        self.assertNotIn("token-de-prueba", str(list(Event.objects.values_list("props", flat=True))))  # no se registra
+        # El recordatorio solo se marca si la persona lo marca.
+        self.google(google_claims(email="luis@example.com", name=""), **self.consent(reminder_consent=True))
+        luis = User.objects.get(email="luis@example.com")
+        self.assertEqual(luis.profile.name, "luis")  # sin nombre en Google, la parte local del correo
+        self.assertTrue(Consent.objects.get(account=luis, purpose="reminder_email").granted)
+
+    def test_e02_03_signup_closed_blocks_new_accounts(self):
+        set_param("signup_mode", "closed")
+        for body in ({}, self.consent()):
+            r, _ = self.google(**body)
+            self.assertEqual((r.status_code, r.json()["error"]), (403, "signup_closed"))
+        self.assertFalse(User.objects.exists())
+        set_param("signup_mode", "open")
+        student()
+        set_param("signup_mode", "closed")  # las cuentas que ya existen siguen entrando
+        self.assertEqual(self.google()[0].status_code, 200)
 
 
 class E10Profile(TestCase):
