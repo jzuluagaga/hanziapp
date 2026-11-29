@@ -55,5 +55,5 @@ Navegador ──▶ /api/auth/{login,register,logout}  (src/app/api/auth)   ─�
 
 - **Pruebas de extremo a extremo** (`e2e_*` de `../backend/Docs/historias/`): no existen todavía. Hacen falta Playwright y un backend de prueba.
 - **Audio:** sin proveedor de síntesis no hay archivos (`08-contenido.md` §1). En desarrollo, una dirección `tts:` usa la voz del navegador.
-- **Trazos:** `hanzi-writer` descarga los datos de cada carácter desde jsDelivr; antes de abrir al público hay que servirlos desde nuestro dominio o nombrar a jsDelivr en la política (R-DAT-11).
+- **Trazos:** se sirven desde `public/strokes` con `load_characters` (R-CON-12); si falta un JSON, la tarjeta y la ficha muestran su aviso. El texto de la licencia Arphic viaja en `public/strokes/ARPHICPL.TXT`.
 - **Registro enlazado desde la landing:** la landing enlaza a `/signup`, y R-CTA-10 lo quería sin enlazar. Falta decidir si se mantiene.

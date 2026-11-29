@@ -5,7 +5,7 @@ from django.contrib.auth.models import Permission
 from django.db import transaction
 from django.test import TestCase
 
-from analytics.metrics import accuracy_by_interval, retention_by_day, week4_retention
+from analytics.metrics import accuracy_by_interval, retention_by_day, summary, week4_retention, writing_report
 from analytics.models import AccountKey, Event
 from analytics.schemas import FORBIDDEN_FIELDS, SCHEMAS
 from analytics.services import EventSchemaError, emit
@@ -112,6 +112,35 @@ class E14Dashboard(TestCase):
         acc = accuracy_by_interval()["recognition"]
         self.assertEqual((acc["1"]["num"], acc["1"]["den"]), (1, 2))
         self.assertEqual((acc["2-6"]["pct"], acc["21+"]["pct"], acc["7-20"]["den"]), (100.0, 100.0, 0))
+
+    def test_m10_writing_report(self):
+        rows = [
+            {"grade": "pass", "stroke_misses": 0, "hint_used": False},
+            {"grade": "pass", "stroke_misses": 1, "hint_used": False},
+            {"grade": "fail", "stroke_misses": 3, "hint_used": False},
+            {"grade": "fail", "stroke_misses": 5, "hint_used": True},
+            {"grade": "fail", "stroke_misses": 0, "hint_used": True},
+        ]
+        for props in rows:
+            Event.objects.create(name="answer_recorded", occurred_at=datetime.now(tz.utc),
+                                 props={"skill": "writing", "mode": "recall", **props})
+        # No cuentan: práctica con guía ni otras habilidades.
+        Event.objects.create(name="answer_recorded", occurred_at=datetime.now(tz.utc),
+                             props={"skill": "writing", "mode": "guided", "grade": "pass",
+                                    "stroke_misses": 0, "hint_used": False})
+        Event.objects.create(name="answer_recorded", occurred_at=datetime.now(tz.utc),
+                             props={"skill": "recognition", "grade": "pass"})
+
+        r = writing_report()
+
+        self.assertEqual((r["recall"]["num"], r["recall"]["den"], r["recall"]["pct"]), (2, 5, 40.0))
+        self.assertEqual({label: cell["count"] for label, cell in r["misses"].items()},
+                         {"0": 2, "1": 1, "2": 0, "3": 1, "4+": 1})
+        self.assertEqual((r["hint"]["used"]["num"], r["hint"]["used"]["den"], r["hint"]["used"]["pct"]),
+                         (0, 2, 0.0))
+        self.assertEqual((r["hint"]["not_used"]["num"], r["hint"]["not_used"]["den"],
+                          r["hint"]["not_used"]["pct"]), (2, 3, 66.7))
+        self.assertEqual(summary()["writing"]["recall"]["den"], 5)
 
     def test_e14_01_dashboard_staff_only(self):
         user = student()
