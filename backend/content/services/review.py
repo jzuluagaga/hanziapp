@@ -19,7 +19,7 @@ from ..models import (
 from ..pipeline.checks import BASE_CODES, LANGUAGE_CODES
 from .editorial import draft_base, draft_language, published_base, published_language
 from .environment import build_environment
-from .reading import audio_urls
+from .reading import audio_urls, reading_text, word_audio
 from .validation import validate_base, validate_language
 
 REVIEW_LANGUAGE = "es"
@@ -168,10 +168,11 @@ def build_card(word: Word, lang: str = REVIEW_LANGUAGE) -> dict:
     if base is not None:
         for s in base.senses.order_by("position").prefetch_related("examples"):
             senses.append({"sense": s, "meaning": meanings.get(s.pk, ""), "examples": list(s.examples.order_by("position"))})
-    audio = audio_urls([word.hanzi] + [e.text_zh for s in senses for e in s["examples"]])
+    audio = audio_urls([word.hanzi, reading_text(word.hanzi, word.pinyin)]
+                       + [e.text_zh for s in senses for e in s["examples"]])
 
-    def audio_of(text):
-        url = audio.get(text)
+    def audio_of(text, url=None):
+        url = url or audio.get(text)
         return {"url": url, "placeholder": bool(url) and url.startswith("tts:")}
 
     for s in senses:
@@ -195,7 +196,7 @@ def build_card(word: Word, lang: str = REVIEW_LANGUAGE) -> dict:
 
     return {
         "word": word,
-        "word_audio": audio_of(word.hanzi),
+        "word_audio": audio_of(word.hanzi, word_audio(audio, word.hanzi, word.pinyin)),
         "base": base, "base_is_draft": base_is_draft,
         "language": language, "language_is_draft": language_is_draft,
         # El idioma mostrado cuelga de otra base: publish_word lo rechazaría (R-CON-04, R-CON-05). Si es borrador,

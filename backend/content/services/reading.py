@@ -79,6 +79,20 @@ def _audio_url(file: str) -> str:
     return f"{settings.AUDIO_BASE_URL.rstrip('/')}/{file}" if settings.AUDIO_BASE_URL else file
 
 
+def reading_text(hanzi: str, pinyin: str) -> str:
+    """Texto del audio de una palabra suelta con una lectura fija (长 cháng / 长 zhǎng).
+
+    Una palabra aislada no da contexto al sintetizador para elegir la lectura, así que
+    puede tener un audio propio, generado con el pinyin del sílabo. Si no lo tiene, se
+    usa el audio del hanzi (R-IDI-08: el audio sigue identificado por texto, idioma y voz).
+    """
+    return f"{hanzi}|{pinyin}"
+
+
+def word_audio(audio: dict[str, str], hanzi: str, pinyin: str) -> str | None:
+    return audio.get(reading_text(hanzi, pinyin)) or audio.get(hanzi)
+
+
 def audio_urls(texts) -> dict[str, str]:
     """Audio en chino por texto; prefiere la voz vigente."""
     texts = [t for t in set(texts) if t]
@@ -96,9 +110,9 @@ def audio_urls(texts) -> dict[str, str]:
 
 
 def words_with_audio(word_ids) -> set[int]:
-    words = dict(Word.objects.filter(pk__in=list(word_ids)).values_list("pk", "hanzi"))
-    urls = audio_urls(words.values())
-    return {pk for pk, hanzi in words.items() if hanzi in urls}
+    words = {pk: (h, p) for pk, h, p in Word.objects.filter(pk__in=list(word_ids)).values_list("pk", "hanzi", "pinyin")}
+    urls = audio_urls([t for h, p in words.values() for t in (h, reading_text(h, p))])
+    return {pk for pk, (h, p) in words.items() if word_audio(urls, h, p)}
 
 
 # ───────────────────────────── Fichas
@@ -128,12 +142,13 @@ def word_payloads(word_ids, lang: str) -> dict[int, dict]:
     lv_ids = [v.pk for v in versions.values()]
     sense_tr = {(t.language_version_id, t.sense_id): t.text for t in SenseTranslation.objects.filter(language_version_id__in=lv_ids)}
     ex_tr = {(t.language_version_id, t.example_id): t.text for t in ExampleTranslation.objects.filter(language_version_id__in=lv_ids)}
-    texts = [words[pk].hanzi for pk in versions] + [e.text_zh for lst in examples.values() for e in lst]
+    texts = [t for pk in versions for t in (words[pk].hanzi, reading_text(words[pk].hanzi, words[pk].pinyin))]
+    texts += [e.text_zh for lst in examples.values() for e in lst]
     audio = audio_urls(texts)
     for pk, v in versions.items():
         p = out[pk]
         p["editorial"] = "published"
-        p["audio"] = audio.get(words[pk].hanzi)
+        p["audio"] = word_audio(audio, words[pk].hanzi, words[pk].pinyin)
         for s in senses[v.base_version_id]:
             p["senses"].append({"pos": s.pos, "meaning": sense_tr.get((v.pk, s.pk), ""), "reading": s.reading})
             for e in examples[s.pk]:
