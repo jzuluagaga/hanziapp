@@ -145,5 +145,5 @@ Avisa, sin fallar, de las reglas que ninguna historia cita y de los archivos sin
 
 - Confirmar R-ESC-09 antes de V1b (`03-reglas-de-negocio.md`, sección 12).
 - Revisar y aprobar los temas de HSK 3 a 6 antes de publicarlos (unas 1.800 dudosas, casi todas en HSK 5 y 6).
-- Cerrar la síntesis de voz con Google (en gestión) y verificar sus condiciones: sin audio no se puede publicar (`08-contenido.md`, sección 1).
+- Confirmar D-51 (audio con Azure, voz Xiaoxiao), crear la suscripción de pago y regenerar el audio con ella; citar la cláusula de uso comercial: sin audio con derechos no se puede publicar (`08-contenido.md`, sección 1).
 - Validación legal de lo marcado **LEGAL** en `03-reglas-de-negocio.md`.

@@ -54,7 +54,7 @@
 | R-IDI-05 | Cada palabra tiene un *contenido por idioma* por cada idioma, con su propio *estado editorial*. Publicar o retirar el contenido de un idioma no afecta al de otro. |
 | R-IDI-06 | El estudiante ve los significados y traducciones de su idioma de estudio y de ningún otro. Si la palabra no está publicada en ese idioma, la ve *en revisión* (`R-CON-08`), aunque esté publicada en otro. |
 | R-IDI-07 | La búsqueda por significado busca solo en el idioma de estudio, con índice y normalización propios de ese idioma (tildes, mayúsculas, raíces). |
-| R-IDI-08 | Un *audio* se identifica por el texto, el idioma hablado y la *voz*. El esquema no supone "un audio por palabra" ni un único idioma hablado. Hoy solo se genera chino. |
+| R-IDI-08 | Un *audio* se identifica por el texto, el idioma hablado y la *voz*. El esquema no supone "un audio por palabra" ni un único idioma hablado. Hoy solo se genera chino. Una palabra suelta puede tener además un audio con su lectura fija, cuyo texto es `hanzi\|pinyin` (D-51). |
 | R-IDI-09 | Todo nombre que el sistema muestra y que no escribe el usuario (mazos del sistema, niveles, categorías gramaticales, planes, política de datos, asuntos de correo) se resuelve por clave o por registro por idioma. |
 | R-IDI-10 | **Criterio de facilidad.** Añadir un idioma de estudio consiste en exactamente tres pasos: (1) cargar su contenido con los mismos comandos de la tubería, (2) revisarlo y publicarlo, (3) encender sus interruptores. Debe cumplirse con **cero migraciones de esquema, cero cambios de código y cero despliegues**. |
 | R-IDI-11 | Lo único que añadir un idioma sí puede requerir es trabajo editorial: traducir claves nuevas de interfaz, revisar contenido y redactar la política en ese idioma. |
@@ -240,7 +240,7 @@ Valores iniciales. Viven en configuración, no en el código, y cambiarlos queda
 | `example_max_chars` (por nivel) | HSK 1: 12; HSK 2: 14; HSK 3: 16; HSK 4: 18; HSK 5: 20; HSK 6: 22. **PROPUESTA** | R-CON-06 (`example_length`) |
 | `example_level_tolerance` (por nivel) | HSK 1: 1; HSK 2: 1; HSK 3: 1; HSK 4: 1; HSK 5: 1; HSK 6: 1. **PROPUESTA** | R-CON-06 (`example_level`) |
 | `examples_max_similarity` | 0,75 | R-CON-06 (`examples_distinct`) |
-| `audio_voice` | sin definir hasta elegir proveedor | R-CON-13 |
+| `audio_voice` | `azure-xiaoxiao-dev-f0` en desarrollo; la voz de pago al publicar (D-51) | R-CON-13 |
 
 ## 12. Estado de supuestos y propuestas
 

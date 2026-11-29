@@ -214,5 +214,8 @@ if TESTING:
     SECURE_SSL_REDIRECT = False
 # Dirección pública del contenedor de audio de contenido en R2 (09-arquitectura.md §5).
 AUDIO_BASE_URL = config('AUDIO_BASE_URL', default='')
+# Solo desarrollo: carpeta local con el audio importado (import_audio), servida en /media/audio/
+# cuando DEBUG=True. En producción el audio vive en R2 y AUDIO_BASE_URL apunta allí.
+AUDIO_LOCAL_DIR = Path(config('AUDIO_LOCAL_DIR', default=str(BASE_DIR / 'media' / 'audio')))
 
 MIDDLEWARE.append('analytics.context.ClientContextMiddleware')
