@@ -1,4 +1,5 @@
 """Pruebas de HU-E00-03, HU-E00-04 y de los requisitos Q-10 y Q-11."""
+import gc
 import re
 import uuid
 from datetime import datetime, timezone as tz
@@ -149,3 +150,13 @@ class Security(TestCase):
         self.assertEqual(r.status_code, 301)
         self.assertTrue(r["Location"].startswith("https://"))
         self.assertEqual(client_for().get("/api/v1/health").status_code, 200)  # el monitor interno no se redirige
+
+
+class ParamCacheSignals(TestCase):
+    def test_saving_a_param_forgets_its_cache_after_garbage_collection(self):
+        # Igual que el plan Free: el receptor que borra la caché vive dentro de ready() y no debe perderse.
+        gc.collect()
+        param = Parameter.objects.first()
+        with mock.patch("ops.params.forget") as forget:
+            param.save()
+        forget.assert_called_with(param.key)
