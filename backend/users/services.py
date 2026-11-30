@@ -92,13 +92,36 @@ def change_timezone(profile: Profile, new_tz: str) -> None:
     profile.timezone_changed_at = changes_at
 
 
-# ───────────────────────────── Registro (HU-E02-01)
+# ───────────────────────────── Sesiones
 
-@transaction.atomic
-def register(*, name: str, email: str, password: str, policy_version: str, is_adult: bool,
-             reminder_consent: bool = False, cohort: str = "", tz: str = "") -> User:
+def revoke_sessions(user: User) -> None:
+    """Cierra todas las sesiones de la cuenta: sus refresh tokens pasan a la lista negra.
+
+    Los access tokens ya emitidos siguen valiendo hasta que caducan (15 minutos).
+    """
+    from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+    pending = OutstandingToken.objects.filter(user=user, blacklistedtoken__isnull=True)
+    BlacklistedToken.objects.bulk_create([BlacklistedToken(token=t) for t in pending], ignore_conflicts=True)
+
+
+# ───────────────────────────── Registro (HU-E02-01, HU-E02-03)
+
+def ensure_signup_open() -> None:
     if params.value("signup_mode") != "open":
         raise ApiError("signup_closed", 403)
+
+
+@transaction.atomic
+def _create_account(*, name: str, email: str, password: str | None, policy_version: str, is_adult: bool,
+                    reminder_consent: bool = False, cohort: str = "", tz: str = "",
+                    email_verified: bool = False) -> User:
+    """Camino común del registro por correo y por Google (R-CTA-05, R-CTA-10, R-DAT-01, R-DAT-02).
+
+    Con `password=None` la cuenta nace sin contraseña utilizable (acceso solo por Google).
+    Todo ocurre en una transacción: no queda una cuenta a medias.
+    """
+    ensure_signup_open()
     if policy_version != params.value("data_policy_version"):
         raise ApiError("policy_not_accepted")
     if not is_adult:
@@ -106,15 +129,22 @@ def register(*, name: str, email: str, password: str, policy_version: str, is_ad
     email = User.objects.normalize_email(email).strip().lower()
     if User.objects.filter(email__iexact=email).exists():
         raise ApiError("email_taken")
-    try:
-        validate_password(password, user=User(email=email, first_name=name))
-    except ValidationError as e:
-        raise ApiError("weak_password", codes=[err.code for err in e.error_list])
+    if password is not None:
+        try:
+            validate_password(password, user=User(email=email, first_name=name))
+        except ValidationError as e:
+            raise ApiError("weak_password", codes=[err.code for err in e.error_list])
     try:
         user = User.objects.create_user(email=email, password=password, first_name=name[:150],
                                         cohort=(cohort or "")[:60])
     except IntegrityError:
         raise ApiError("email_taken")
+    if password is None:
+        user.set_unusable_password()
+    if email_verified:
+        user.email_verified_at = timezone.now()
+    if password is None or email_verified:
+        user.save(update_fields=["password", "email_verified_at"])
     profile = profile_of(user)
     profile.name = name.strip()[:80]
     if tz and valid_timezone(tz):
@@ -125,6 +155,21 @@ def register(*, name: str, email: str, password: str, policy_version: str, is_ad
                          consents={"general": True, "reminder_email": bool(reminder_consent), "voice_recording": False})
     emit("account_registered", user, has_cohort=bool(user.cohort))
     return user
+
+
+def register(*, name: str, email: str, password: str, policy_version: str, is_adult: bool,
+             reminder_consent: bool = False, cohort: str = "", tz: str = "") -> User:
+    return _create_account(name=name, email=email, password=password, policy_version=policy_version,
+                           is_adult=is_adult, reminder_consent=reminder_consent, cohort=cohort, tz=tz)
+
+
+def register_with_google(*, name: str, email: str, policy_version: str, is_adult: bool,
+                         reminder_consent: bool = False, cohort: str = "", tz: str = "") -> User:
+    """HU-E02-03: cuenta nueva con un correo que Google declaró verificado (R-CTA-07).
+    Conserva la cohorte del enlace de la clase, como el registro por correo (D-45, M-01 a M-03)."""
+    return _create_account(name=name, email=email, password=None, policy_version=policy_version,
+                           is_adult=is_adult, reminder_consent=reminder_consent, cohort=cohort, tz=tz,
+                           email_verified=True)
 
 
 # ───────────────────────────── Acceso (HU-E02-02)

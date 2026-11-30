@@ -86,7 +86,7 @@ Each environment should have its own database. Sample content (`dev_publish_samp
 | Camilo Andrés Salinas Cuervo |
 | Daniel Santiago Rincón Santofimio |
 | Nicolás Fuentes Ramos |
-| Luis Alejandro Sanchez |
+| Luis Alejandro Sanchez Moreno |
 
 **Course:** Software Engineering II, 2026-II — Universidad Nacional de Colombia
 **Instructor:** Eng. Liliana Marcela Olarte, M.Sc.
