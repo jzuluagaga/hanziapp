@@ -88,7 +88,7 @@ export async function register(input: { name: string; email: string; password: s
  */
 export async function loginWithGoogle(
   idToken: string,
-  consent?: { policyVersion: string; isAdult: boolean; reminderConsent: boolean },
+  consent?: { policyVersion: string; isAdult: boolean; reminderConsent: boolean; cohort?: string },
 ): Promise<AuthResult> {
   try {
     await api.auth("google", {
@@ -98,6 +98,7 @@ export async function loginWithGoogle(
             policy_version: consent.policyVersion,
             is_adult: consent.isAdult,
             reminder_consent: consent.reminderConsent,
+            cohort: consent.cohort ?? "",
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           }
         : {}),

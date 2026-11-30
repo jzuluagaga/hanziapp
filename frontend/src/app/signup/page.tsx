@@ -117,7 +117,7 @@ function Signup() {
           </Link>
         </p>
       </form>
-      <GoogleButton />
+      <GoogleButton cohort={cohort} />
     </AuthShell>
   );
 }

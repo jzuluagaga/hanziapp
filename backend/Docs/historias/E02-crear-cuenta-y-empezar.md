@@ -50,13 +50,15 @@
 
 | # | Criterio de aceptación | Prueba |
 |---|---|---|
-| 1 | Dado un correo verificado por Google que coincide con una cuenta existente, cuando entra con Google, entonces accede a esa cuenta y recibe sus credenciales | `test_e02_03_links_existing_verified_account` |
-| 2 | Dado un correo que Google no declara verificado, cuando intenta entrar, entonces se rechaza y no se crea ni se accede a ninguna cuenta | `test_e02_03_unverified_email_rejected` |
-| 3 | Dado un token inválido, vencido o emitido para otro cliente, cuando se envía, entonces se rechaza | `test_e02_03_invalid_token_rejected` |
-| 4 | Dado un correo sin cuenta, cuando entra con Google sin haber aceptado la política vigente ni declarado la mayoría de edad, entonces no se crea la cuenta y se pide ese consentimiento con `google_consent_required` | `test_e02_03_new_account_requires_policy_and_adult` |
-| 5 | Dado un correo sin cuenta con la política aceptada y la mayoría de edad declarada, cuando se confirma, entonces la cuenta queda igual que una creada por correo (perfil, concesión Free, aceptación de la política y un consentimiento por finalidad), con el correo verificado y sin contraseña utilizable | `test_e02_03_new_account_like_email_signup` |
-| 6 | Dado el registro cerrado (`signup_mode`), cuando un correo sin cuenta entra con Google, entonces no se crea la cuenta | `test_e02_03_signup_closed_blocks_new_accounts` |
-| 7 | Dado el botón de Google en acceso y registro, cuando la persona lo usa, entonces entra y llega a «Hoy» | `e2e_e02_03_google_button_signs_in` |
+| 1 | Dado un correo verificado por Google que coincide con una cuenta existente sin correo verificado, cuando entra con Google, entonces accede a esa cuenta, su correo queda verificado y su contraseña se invalida y se cierran sus sesiones (pudo ponerla otra persona que registró la cuenta antes) | `test_e02_03_links_existing_verified_account` |
+| 2 | Dada una cuenta existente con el correo ya verificado, cuando entra con Google, entonces su contraseña sigue sirviendo | `test_e02_03_verified_account_keeps_password` |
+| 3 | Dado un correo que Google no declara verificado, cuando intenta entrar, entonces se rechaza y no se crea ni se accede a ninguna cuenta | `test_e02_03_unverified_email_rejected` |
+| 4 | Dado un token inválido, vencido o emitido para otro cliente, cuando se envía, entonces se rechaza | `test_e02_03_invalid_token_rejected` |
+| 5 | Dado un correo sin cuenta, cuando entra con Google sin haber aceptado la política vigente ni declarado la mayoría de edad, entonces no se crea la cuenta y se pide ese consentimiento con `google_consent_required` | `test_e02_03_new_account_requires_policy_and_adult` |
+| 6 | Dado un correo sin cuenta con la política aceptada y la mayoría de edad declarada, cuando se confirma, entonces la cuenta queda igual que una creada por correo (perfil, concesión Free, aceptación de la política y un consentimiento por finalidad), con el correo verificado y sin contraseña utilizable | `test_e02_03_new_account_like_email_signup` |
+| 7 | Dado un correo sin cuenta que llega desde el enlace de su clase, cuando crea la cuenta con Google, entonces la cuenta queda en esa cohorte | `test_e02_03_new_account_keeps_class_cohort` |
+| 8 | Dado el registro cerrado (`signup_mode`), cuando un correo sin cuenta entra con Google, entonces no se crea la cuenta | `test_e02_03_signup_closed_blocks_new_accounts` |
+| 9 | Dado el botón de Google en acceso y registro, cuando la persona lo usa, entonces entra y llega a «Hoy» | `e2e_e02_03_google_button_signs_in` |
 
 - **Derechos:** toda cuenta nueva por Google recibe la concesión por defecto Free (`R-DER-05`); entrar no consulta ninguna capacidad.
 - **Idioma:** claves `auth.google.*` para el botón y las de error; las casillas de consentimiento reutilizan las de `signup.*`; no depende del idioma de estudio.

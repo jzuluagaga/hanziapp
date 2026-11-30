@@ -60,6 +60,7 @@ class GoogleConsentSerializer(serializers.Serializer):
     policy_version = serializers.CharField(allow_blank=True, default="")
     is_adult = serializers.BooleanField(default=False)
     reminder_consent = serializers.BooleanField(default=False)
+    cohort = serializers.CharField(max_length=60, allow_blank=True, required=False, default="")
     timezone = serializers.CharField(max_length=64, allow_blank=True, required=False, default="")
 
 
@@ -114,8 +115,13 @@ class GoogleAuthView(AuthView):
             if user.suspended_at:
                 raise ApiError("account_suspended", 403)
             if user.email_verified_at is None:  # un correo verificado por Google queda verificado (R-CTA-07)
+                # Nadie había demostrado ser dueño de este correo: la contraseña pudo ponerla otra
+                # persona que registró la cuenta antes (preapropiación). Se invalida; el dueño la
+                # recupera por correo si la quiere (HU-E02-02).
                 user.email_verified_at = timezone.now()
-                user.save(update_fields=["email_verified_at"])
+                user.set_unusable_password()
+                user.save(update_fields=["email_verified_at", "password"])
+                services.revoke_sessions(user)  # y las sesiones que abrió con esa contraseña
         else:
             services.ensure_signup_open()
             if "policy_version" not in request.data and "is_adult" not in request.data:
@@ -126,7 +132,7 @@ class GoogleAuthView(AuthView):
             name = (idinfo.get("name") or "").strip() or email.split("@")[0]
             user = services.register_with_google(
                 name=name, email=email, policy_version=d["policy_version"], is_adult=d["is_adult"],
-                reminder_consent=d["reminder_consent"], tz=d["timezone"],
+                reminder_consent=d["reminder_consent"], cohort=d["cohort"], tz=d["timezone"],
             )
         emit("login_succeeded", user, method="google")
         return Response(tokens_for_user(user))
@@ -172,6 +178,7 @@ class PasswordResetConfirmView(AuthView):
             raise ApiError("weak_password", codes=[err.code for err in e.error_list])
         user.set_password(new_password)
         user.save()  # cambia el hash: el mismo enlace deja de ser válido
+        services.revoke_sessions(user)  # una contraseña nueva cierra las sesiones abiertas con la anterior
         emit("password_reset_completed", user)
         return Response({"ok": True})
 

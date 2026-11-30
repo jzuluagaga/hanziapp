@@ -27,12 +27,12 @@ declare global {
  * HU-E02-03: acceso y registro con Google (R-CTA-07). Si no hay cliente configurado, no se muestra.
  * Cuenta nueva: se piden las mismas casillas que en el registro por correo antes de crearla.
  */
-export function GoogleButton() {
+export function GoogleButton({ cohort }: { cohort?: string }) {
   if (!CLIENT_ID) return null;
-  return <GoogleAccess />;
+  return <GoogleAccess cohort={cohort} />;
 }
 
-function GoogleAccess() {
+function GoogleAccess({ cohort }: { cohort?: string }) {
   const { t, lang } = useT();
   const router = useRouter();
   const db = useDb();
@@ -55,7 +55,7 @@ function GoogleAccess() {
     let consent;
     if (withConsent) {
       const policyVersion = db.config?.policy_version ?? (await loadConfig())?.policy_version ?? "";
-      consent = { policyVersion, isAdult: adult, reminderConsent: reminder };
+      consent = { policyVersion, isAdult: adult, reminderConsent: reminder, cohort };
     }
     const r = await loginWithGoogle(idToken, consent);
     setBusy(false);

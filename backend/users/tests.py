@@ -106,10 +106,14 @@ class E02Access(TestCase):
         c = client_for()
         self.assertEqual(c.post("/api/v1/auth/password-reset", {"email": "nadie@example.com"}, format="json").json(), {"ok": True})
         self.assertEqual(c.post("/api/v1/auth/password-reset", {"email": "ana@example.com"}, format="json").json(), {"ok": True})
+        old_refresh = self.login().json()["refresh"]  # antes del enlace: entrar cambia last_login y el token
+        self.user.refresh_from_db()
         uid = urlsafe_base64_encode(force_bytes(self.user.pk))
         token = PasswordResetTokenGenerator().make_token(self.user)
         body = {"uid": uid, "token": token, "new_password": "otra-clave-segura-9"}
         self.assertEqual(c.post("/api/v1/auth/password-reset/confirm", body, format="json").status_code, 200)
+        # Una contraseña nueva cierra las sesiones abiertas con la anterior.
+        self.assertEqual(c.post("/api/v1/auth/refresh", {"refresh": old_refresh}, format="json").status_code, 401)
         self.assertEqual(c.post("/api/v1/auth/password-reset/confirm", body, format="json").json()["error"], "reset_link_invalid")
         self.assertEqual(self.login("otra-clave-segura-9").status_code, 200)
         self.assertTrue(Event.objects.filter(name="password_reset_completed").exists())
@@ -155,6 +159,9 @@ class E02Google(TestCase):
     def test_e02_03_links_existing_verified_account(self):
         user = student()
         self.assertIsNone(user.email_verified_at)
+        password_login = client_for().post("/api/v1/auth/login", {"email": user.email, "password": "clave-segura-123"},
+                                           format="json").json()
+        rotated = client_for().post("/api/v1/auth/refresh", {"refresh": password_login["refresh"]}, format="json").json()
         r, verify = self.google(google_claims(email="ANA@example.com"))
         self.assertEqual((r.status_code, set(r.json())), (200, {"access", "refresh"}))
         verify.assert_called_once()
@@ -162,7 +169,14 @@ class E02Google(TestCase):
         self.assertEqual(User.objects.count(), 1)
         user.refresh_from_db()
         self.assertIsNotNone(user.email_verified_at)  # R-CTA-07
-        self.assertTrue(user.has_usable_password())  # su contraseña sigue sirviendo
+        # El correo no estaba verificado: la contraseña pudo ponerla otra persona que registró la cuenta
+        # antes (preapropiación). Se invalida y se cierran las sesiones que se abrieron con ella.
+        self.assertFalse(user.has_usable_password())
+        for old in (password_login["refresh"], rotated["refresh"]):  # también la sesión ya renovada
+            refresh = client_for().post("/api/v1/auth/refresh", {"refresh": old}, format="json")
+            self.assertEqual(refresh.status_code, 401)
+        self.assertEqual(client_for().post("/api/v1/auth/refresh", {"refresh": r.json()["refresh"]},
+                                           format="json").status_code, 200)  # la sesión de Google sigue
         self.assertTrue(Event.objects.filter(name="login_succeeded", props__method="google").exists())
         # La cuenta suspendida sigue sin entrar.
         user.suspended_at = datetime.now(tz.utc)
@@ -234,6 +248,22 @@ class E02Google(TestCase):
         student()
         set_param("signup_mode", "closed")  # las cuentas que ya existen siguen entrando
         self.assertEqual(self.google()[0].status_code, 200)
+
+
+    def test_e02_03_verified_account_keeps_password(self):
+        # Si el correo ya estaba verificado, la contraseña es de su dueño y sigue sirviendo.
+        user = student()
+        user.email_verified_at = datetime.now(tz.utc)
+        user.save()
+        self.assertEqual(self.google()[0].status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.has_usable_password())
+
+    def test_e02_03_new_account_keeps_class_cohort(self):
+        # D-45: Google se adelanta para el registro en clase; la cohorte del enlace no se pierde.
+        self.google(**self.consent(cohort="clase-a"))
+        self.assertEqual(User.objects.get().cohort, "clase-a")
+        self.assertTrue(Event.objects.filter(name="account_registered", props__has_cohort=True).exists())
 
 
 class E10Profile(TestCase):

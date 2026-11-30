@@ -340,7 +340,7 @@ export const es = {
   "policy.s4.body": "Puedes consultar, corregir y eliminar tus datos, y retirar cualquier consentimiento opcional cuando quieras.",
   "policy.providers.title": "Proveedores que tratan tus datos",
   "policy.providers.intro": "Estos proveedores tratan datos personales por cuenta nuestra o por elección tuya, en el país que se indica.",
-  "policy.provider.google": "Google LLC (Estados Unidos), solo si eliges entrar con Google: trata tu cuenta de Google y los datos técnicos de la conexión según su propia política de privacidad. De Google solo recibimos tu correo verificado y tu nombre; no recibe tu historial de estudio.",
+  "policy.provider.google": "Google LLC (Estados Unidos), en las páginas de acceso y registro: al abrirlas se carga el botón de Google, que recibe tu dirección de red y datos técnicos del navegador. Si eliges entrar con Google, trata además tu cuenta de Google según su propia política de privacidad. De Google solo recibimos tu correo verificado y tu nombre; no recibe tu historial de estudio.",
 
   "credits.title": "Créditos y licencias",
   "credits.lead": "HanziApp se construye sobre datos y librerías de terceros. Gracias a sus autores.",

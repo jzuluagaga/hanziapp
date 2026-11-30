@@ -92,6 +92,19 @@ def change_timezone(profile: Profile, new_tz: str) -> None:
     profile.timezone_changed_at = changes_at
 
 
+# ───────────────────────────── Sesiones
+
+def revoke_sessions(user: User) -> None:
+    """Cierra todas las sesiones de la cuenta: sus refresh tokens pasan a la lista negra.
+
+    Los access tokens ya emitidos siguen valiendo hasta que caducan (15 minutos).
+    """
+    from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+    pending = OutstandingToken.objects.filter(user=user, blacklistedtoken__isnull=True)
+    BlacklistedToken.objects.bulk_create([BlacklistedToken(token=t) for t in pending], ignore_conflicts=True)
+
+
 # ───────────────────────────── Registro (HU-E02-01, HU-E02-03)
 
 def ensure_signup_open() -> None:
@@ -151,10 +164,12 @@ def register(*, name: str, email: str, password: str, policy_version: str, is_ad
 
 
 def register_with_google(*, name: str, email: str, policy_version: str, is_adult: bool,
-                         reminder_consent: bool = False, tz: str = "") -> User:
-    """HU-E02-03: cuenta nueva con un correo que Google declaró verificado (R-CTA-07)."""
+                         reminder_consent: bool = False, cohort: str = "", tz: str = "") -> User:
+    """HU-E02-03: cuenta nueva con un correo que Google declaró verificado (R-CTA-07).
+    Conserva la cohorte del enlace de la clase, como el registro por correo (D-45, M-01 a M-03)."""
     return _create_account(name=name, email=email, password=None, policy_version=policy_version,
-                           is_adult=is_adult, reminder_consent=reminder_consent, tz=tz, email_verified=True)
+                           is_adult=is_adult, reminder_consent=reminder_consent, cohort=cohort, tz=tz,
+                           email_verified=True)
 
 
 # ───────────────────────────── Acceso (HU-E02-02)

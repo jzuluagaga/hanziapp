@@ -342,7 +342,7 @@ export const en: Record<Key, string> = {
   "policy.s4.body": "You can access, correct and delete your data, and withdraw any optional consent anytime.",
   "policy.providers.title": "Providers that process your data",
   "policy.providers.intro": "These providers process personal data on our behalf or by your choice, in the country shown.",
-  "policy.provider.google": "Google LLC (United States), only if you choose to sign in with Google: it processes your Google account and the technical data of the connection under its own privacy policy. From Google we only receive your verified email and your name; it does not receive your study history.",
+  "policy.provider.google": "Google LLC (United States), on the sign-in and sign-up pages: opening them loads the Google button, which receives your IP address and technical browser data. If you choose to sign in with Google, it also processes your Google account under its own privacy policy. From Google we only receive your verified email and your name; it does not receive your study history.",
 
   "credits.title": "Credits and licenses",
   "credits.lead": "HanziApp is built on third-party data and libraries. Thanks to their authors.",
