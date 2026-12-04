@@ -85,7 +85,7 @@ class E14Dashboard(TestCase):
         return key
 
     def test_e14_01_retention_by_day(self):
-        d = date(2026, 12, 1)
+        d = date(2027, 12, 1)
         self._account(d, [0, 1, 7])
         self._account(d, [0, 28])
         self._account(d, [])  # nunca se activó: no cuenta
@@ -93,7 +93,7 @@ class E14Dashboard(TestCase):
         self.assertEqual((r[1]["num"], r[7]["num"], r[28]["num"], r[1]["den"]), (1, 1, 1, 2))
 
     def test_e14_01_week4_retention(self):
-        d = date(2026, 12, 1)
+        d = date(2027, 12, 1)
         self._account(d, [0, 22])
         self._account(d, [0, 29])
         self._account(d, [0], cohort="b")

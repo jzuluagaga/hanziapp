@@ -10,7 +10,7 @@ from progress.services import close_days, current_streak, progress_summary, stre
 from scheduling.models import ReviewState
 from users.services import local_day
 
-BOGOTA_10AM = lambda d: datetime(2026, 12, d, 15, 0, tzinfo=tz.utc)  # noqa: E731
+BOGOTA_10AM = lambda d: datetime(2027, 12, d, 15, 0, tzinfo=tz.utc)  # noqa: E731
 
 
 class E09Streak(TestCase):
@@ -29,44 +29,44 @@ class E09Streak(TestCase):
                 answer(self.c, s["session"], 0)
 
     def test_e09_02_local_day_rollover(self):
-        late = datetime(2026, 12, 3, 6, 30, tzinfo=tz.utc)  # 1:30 a. m. en Bogotá
-        self.assertEqual(local_day(self.user, late), date(2026, 12, 2))
-        self.assertEqual(local_day(self.user, late + timedelta(hours=3)), date(2026, 12, 3))  # 4:30 a. m.
+        late = datetime(2027, 12, 3, 6, 30, tzinfo=tz.utc)  # 1:30 a. m. en Bogotá
+        self.assertEqual(local_day(self.user, late), date(2027, 12, 2))
+        self.assertEqual(local_day(self.user, late + timedelta(hours=3)), date(2027, 12, 3))  # 4:30 a. m.
 
     def test_e09_02_day_classification(self):
         self.study(1)  # activo; aprende 1 palabra con primer repaso a los 2 días
         with at(BOGOTA_10AM(6)):
             close_days(self.user)
         status = dict(DayRecord.objects.values_list("day", "status"))
-        self.assertEqual(status[date(2026, 12, 1)], "active")
-        self.assertEqual(status[date(2026, 12, 2)], "exempt")  # nada pendiente (las nuevas no obligan)
-        self.assertEqual(status[date(2026, 12, 3)], "missed")  # la palabra vencía ese día
-        self.assertEqual(status[date(2026, 12, 5)], "missed")
-        self.assertEqual(DayRecord.objects.get(day=date(2026, 12, 3)).due_at_close, 1)
+        self.assertEqual(status[date(2027, 12, 1)], "active")
+        self.assertEqual(status[date(2027, 12, 2)], "exempt")  # nada pendiente (las nuevas no obligan)
+        self.assertEqual(status[date(2027, 12, 3)], "missed")  # la palabra vencía ese día
+        self.assertEqual(status[date(2027, 12, 5)], "missed")
+        self.assertEqual(DayRecord.objects.get(day=date(2027, 12, 3)).due_at_close, 1)
 
     def test_e09_02_streak_rules(self):
         for d, s in [(1, "active"), (2, "exempt"), (3, "active"), (4, "missed"), (5, "active"), (6, "exempt"), (7, "active")]:
-            DayRecord.objects.create(account=self.user, day=date(2026, 12, d), status=s)
-        ActiveDay.objects.create(account=self.user, day=date(2026, 12, 8))
-        self.assertEqual(current_streak(self.user, date(2026, 12, 8)), 3)  # 5, 7 y hoy; el exento no suma ni rompe
-        self.assertEqual(current_streak(self.user, date(2026, 12, 4)), 2)
+            DayRecord.objects.create(account=self.user, day=date(2027, 12, d), status=s)
+        ActiveDay.objects.create(account=self.user, day=date(2027, 12, 8))
+        self.assertEqual(current_streak(self.user, date(2027, 12, 8)), 3)  # 5, 7 y hoy; el exento no suma ni rompe
+        self.assertEqual(current_streak(self.user, date(2027, 12, 4)), 2)
 
     def test_e09_02_day_status_fixed_once(self):
         with at(BOGOTA_10AM(3)):
             close_days(self.user)
         before = dict(DayRecord.objects.values_list("day", "status"))
-        ActiveDay.objects.create(account=self.user, day=date(2026, 12, 2))  # llega tarde algo que lo cambiaría
+        ActiveDay.objects.create(account=self.user, day=date(2027, 12, 2))  # llega tarde algo que lo cambiaría
         with at(BOGOTA_10AM(4)):
             close_days(self.user)
         after = dict(DayRecord.objects.values_list("day", "status"))
-        self.assertEqual(after[date(2026, 12, 2)], before[date(2026, 12, 2)])
-        self.assertEqual(Event.objects.filter(name="day_closed", local_day=date(2026, 12, 2)).count(), 1)
+        self.assertEqual(after[date(2027, 12, 2)], before[date(2027, 12, 2)])
+        self.assertEqual(Event.objects.filter(name="day_closed", local_day=date(2027, 12, 2)).count(), 1)
 
     def test_e09_02_today_never_missed_before_close(self):
         self.study(1)
         with at(BOGOTA_10AM(3)):  # hoy vence la palabra y aún no estudia
             today = self.c.get("/api/v1/today").json()
-        self.assertFalse(DayRecord.objects.filter(day=date(2026, 12, 3)).exists())
+        self.assertFalse(DayRecord.objects.filter(day=date(2027, 12, 3)).exists())
         self.assertEqual(today["streak"]["current"], 1)
         self.assertFalse(today["streak"]["today_active"])
         self.study(3)
@@ -79,7 +79,7 @@ class E09Progress(TestCase):
         self.user = student()
 
     def state(self, word, stability, skill="recognition", unit=None):
-        now = datetime(2026, 12, 1, tzinfo=tz.utc)
+        now = datetime(2027, 12, 1, tzinfo=tz.utc)
         return ReviewState.objects.create(account=self.user, skill=skill, unit_key=unit or str(word.pk),
                                           word=word if skill != "writing" else None, stability=stability, difficulty=5,
                                           fsrs_state=2, due_at=now, due_day=now.date(), last_review_at=now,
@@ -100,7 +100,7 @@ class E09Progress(TestCase):
         self.state(w, 30)
         retired = self.words[1][1]
         self.state(retired, 30)
-        retired.retired_at = datetime(2026, 12, 1, tzinfo=tz.utc)
+        retired.retired_at = datetime(2027, 12, 1, tzinfo=tz.utc)
         retired.save()
         self.assertEqual(progress_summary(self.user)["learned_words"], 1)
 
@@ -116,8 +116,8 @@ class E09Progress(TestCase):
         from scheduling.services import apply_review
 
         st = self.state(self.words[1][0], 30)
-        st.last_review_at = datetime(2026, 11, 1, tzinfo=tz.utc)
+        st.last_review_at = datetime(2027, 11, 1, tzinfo=tz.utc)
         st.save()
         self.assertEqual(progress_summary(self.user)["learned_words"], 1)
-        apply_review(self.user, "recognition", st.unit_key, "fail", datetime(2026, 12, 1, 15, tzinfo=tz.utc))
+        apply_review(self.user, "recognition", st.unit_key, "fail", datetime(2027, 12, 1, 15, tzinfo=tz.utc))
         self.assertEqual(progress_summary(self.user)["learned_words"], 0)

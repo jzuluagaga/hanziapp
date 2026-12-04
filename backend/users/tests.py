@@ -17,7 +17,7 @@ from scheduling.models import ReviewState
 from users.services import local_day
 
 User = get_user_model()
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)
+DAY1 = datetime(2027, 12, 1, 15, 0, tzinfo=tz.utc)
 
 
 def register(client, **over):
@@ -178,8 +178,8 @@ class E10Profile(TestCase):
             self.assertEqual(local_day(self.user), DAY1.date())  # hoy sigue con la zona anterior
         self.user.refresh_from_db()
         # Mañana a las 05:00 de Bogotá rige ya Shanghái (18:00 allí).
-        tomorrow = datetime(2026, 12, 2, 10, 0, tzinfo=tz.utc)
-        self.assertEqual(local_day(self.user, tomorrow), datetime(2026, 12, 2).date())
+        tomorrow = datetime(2027, 12, 2, 10, 0, tzinfo=tz.utc)
+        self.assertEqual(local_day(self.user, tomorrow), datetime(2027, 12, 2).date())
         self.assertEqual(local_day(self.user, DAY1 - timedelta(days=5)), (DAY1 - timedelta(days=5)).date())
 
     def test_e10_01_profile_event_has_field_names_only(self):

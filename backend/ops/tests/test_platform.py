@@ -15,7 +15,7 @@ from languages.models import Language
 from ops import params
 from ops.models import AuditLog, Parameter
 
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)
+DAY1 = datetime(2027, 12, 1, 15, 0, tzinfo=tz.utc)
 KEY = re.compile(r"^[a-z_]+$")
 
 

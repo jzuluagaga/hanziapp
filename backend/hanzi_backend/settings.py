@@ -9,25 +9,28 @@ https://docs.djangoproject.com/en/4.2/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/4.2/ref/settings/
 """
-from decouple import config
-# hanzi_backend/settings.py
-from datetime import timedelta
-
 import dj_database_url
+from decouple import Config, RepositoryEnv
+from datetime import timedelta
+from pathlib import Path
+
+# Ruta principal del proyecto (backend)
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Indicamos explícitamente dónde está el archivo .env
+ENV_FILE = BASE_DIR / '.env'
+
+config = Config(RepositoryEnv(str(ENV_FILE)))
+
+# Variables de entorno
+SECRET_KEY = config('SECRET_KEY')
+DEBUG = config('DEBUG', default=False, cast=bool)
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
-    # La cookie de refresco la guarda Next (Docs/10-api.md §2). Con rotación, un
-    # estudiante que estudia al menos cada 30 días no vuelve a escribir su contraseña.
     'REFRESH_TOKEN_LIFETIME': timedelta(days=30),
     'ROTATE_REFRESH_TOKENS': True,
 }
-SECRET_KEY = config('SECRET_KEY')
-DEBUG = config('DEBUG', default=False, cast=bool)
-from pathlib import Path
-
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 # Quick-start development settings - unsuitable for production

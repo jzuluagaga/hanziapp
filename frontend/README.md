@@ -53,7 +53,27 @@ Navegador ──▶ /api/auth/{login,register,logout}  (src/app/api/auth)   ─�
 
 ## Pendiente
 
-- **Pruebas de extremo a extremo** (`e2e_*` de `../backend/Docs/historias/`): no existen todavía. Hacen falta Playwright y un backend de prueba.
+- **Pruebas de extremo a extremo** (`e2e_*` de `../backend/Docs/historias/`): en `e2e/`, un archivo por épica. Hechas: E00 a E07 (`e00-cimientos`, `e02-crear-cuenta`, `e03-estudiar`, `e04-escuchar`, `e05-escribir`, `e06-no-perder-nada`, `e07-explorar`; ayudas en `e2e/support.ts`). Pendientes: teclado, 360 px, carga y E10/E13; la lista sale de `python3 ../backend/Docs/tools/verificar_docs.py --tests ../backend,.` (ver «Pruebas e2e» abajo).
 - **Audio:** sin proveedor de síntesis no hay archivos (`08-contenido.md` §1). En desarrollo, una dirección `tts:` usa la voz del navegador.
 - **Trazos:** `hanzi-writer` descarga los datos de cada carácter desde jsDelivr; antes de abrir al público hay que servirlos desde nuestro dominio o nombrar a jsDelivr en la política (R-DAT-11).
 - **Registro enlazado desde la landing:** la landing enlaza a `/signup`, y R-CTA-10 lo quería sin enlazar. Falta decidir si se mantiene.
+
+## Pruebas e2e
+
+Playwright (`playwright.config.ts`) levanta solo lo que necesita: Django en :8001 con una base
+temporal `hanzi-e2e.dev.sqlite3` (`migrate` + `seed_e2e`, con 50 palabras ficticias y la cuenta
+`e2e@example.com`) y Next en :3001 (`pnpm build && pnpm start`). No toca `db.sqlite3` ni
+`db.equipo.dev.sqlite3`.
+
+```bash
+# Una sola vez (modifica package.json y pnpm-lock.yaml: súbalos en el mismo commit)
+cd backend && python3.12 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+cd ../frontend && pnpm install && pnpm add -D @playwright/test && pnpm exec playwright install
+
+# Cada vez (con el venv del backend activo, o con E2E_PYTHON=/ruta/al/python)
+pnpm test:e2e                       # los cuatro proyectos: chromium, firefox, webkit y móvil de 360 px
+pnpm test:e2e --project=chromium    # solo uno
+pnpm exec playwright show-report    # informe HTML
+```
+
+En Windows, active el venv (`.venv\Scripts\activate`) o fije `E2E_PYTHON` con la ruta de su `python.exe`.

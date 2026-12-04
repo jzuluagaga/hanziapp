@@ -1,4 +1,5 @@
 import json
+import io
 from types import SimpleNamespace
 
 from django.core.management import call_command
@@ -156,13 +157,13 @@ class CommandTests(TestCase):
                  "senses": [{"sense_index": 0, "pos_raw": "verb", "translation_en": "to love", "is_primary": True}]}]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
             json.dump(rows, f, ensure_ascii=False)
-        call_command("load_syllabus", f.name, gloss_source="mb", verbosity=0, stdout=open("/dev/null", "w"))
+        call_command("load_syllabus", f.name, gloss_source="mb", verbosity=0, stdout=io.StringIO())
         from content.models import ThirdPartyGloss, Word
         word = Word.objects.get()
         rows[0]["pinyin_pdf"] = "ài"  # corrección de un dato del sílabo
         with open(f.name, "w", encoding="utf-8") as g:
             json.dump(rows, g, ensure_ascii=False)
-        call_command("load_syllabus", f.name, gloss_source="mb", stdout=open("/dev/null", "w"))
+        call_command("load_syllabus", f.name, gloss_source="mb", stdout=io.StringIO())
         word_after = Word.objects.get()
         self.assertEqual((word_after.pk, word_after.pinyin), (word.pk, "ài"))  # R-CON-03: mismo id
         self.assertEqual(ThirdPartyGloss.objects.count(), 1)

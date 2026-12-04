@@ -112,7 +112,7 @@ class E13Operations(TestCase):
 
         word = self.publish_he()
         user = student()
-        now = datetime(2026, 12, 1, tzinfo=tz.utc)
+        now = datetime(2027, 12, 1, tzinfo=tz.utc)
         ReviewState.objects.create(account=user, skill="recognition", unit_key=str(word.pk), word=word, stability=12,
                                    difficulty=5, fsrs_state=2, due_at=now, due_day=now.date(), last_review_at=now,
                                    last_review_day=now.date())

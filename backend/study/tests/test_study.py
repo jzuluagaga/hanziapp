@@ -13,7 +13,7 @@ from scheduling.models import ReviewState
 from study.models import Answer, StudySession
 from study.services import expire_sessions
 
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)  # 10:00 en Bogotá
+DAY1 = datetime(2027, 12, 1, 15, 0, tzinfo=tz.utc)  # 10:00 en Bogotá
 
 
 class Base(TestCase):
