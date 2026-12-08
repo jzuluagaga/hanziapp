@@ -4,6 +4,7 @@ import { Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { GoogleButton } from "@/components/auth/google-button";
 import { AuthShell } from "@/components/layout/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, inputClass } from "@/components/ui/primitives";
@@ -116,6 +117,7 @@ function Signup() {
           </Link>
         </p>
       </form>
+      <GoogleButton cohort={cohort} />
     </AuthShell>
   );
 }

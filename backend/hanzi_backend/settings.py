@@ -21,6 +21,9 @@ SIMPLE_JWT = {
     # estudiante que estudia al menos cada 30 días no vuelve a escribir su contraseña.
     'REFRESH_TOKEN_LIFETIME': timedelta(days=30),
     'ROTATE_REFRESH_TOKENS': True,
+    # Sin BLACKLIST_AFTER_ROTATION: Next puede renovar a la vez desde dos peticiones con el mismo
+    # refresh, y la segunda cerraría la sesión. Los rotados igual quedan registrados y revoke_sessions
+    # los alcanza.
 }
 SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
@@ -49,6 +52,8 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
     'rest_framework_simplejwt',
+    # Lista negra de refresh tokens: permite cerrar todas las sesiones de una cuenta (revoke_sessions).
+    'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
     'django_filters',
     'vocab',

@@ -135,6 +135,37 @@ def day_mix() -> dict[str, int]:
     return out
 
 
+MISS_BUCKETS = ["0", "1", "2", "3", "4+"]
+
+
+def writing_report() -> dict:
+    """M-10: escritura de memoria, solo con eventos `answer_recorded`."""
+    rows = Event.objects.filter(
+        name="answer_recorded", props__skill="writing", props__mode="recall",
+    ).values_list("props", flat=True)
+    total = passes = 0
+    misses = {label: 0 for label in MISS_BUCKETS}
+    hint = {"used": [0, 0], "not_used": [0, 0]}  # [aciertos, respuestas]
+    for props in rows:
+        total += 1
+        passed = props.get("grade") == "pass"
+        passes += passed
+        value = props.get("stroke_misses") or 0
+        label = str(value) if value <= 3 else "4+"
+        misses[label] += 1
+        cell = hint["used"] if props.get("hint_used") else hint["not_used"]
+        cell[0] += passed
+        cell[1] += 1
+    return {
+        "recall": _ratio(passes, total),
+        "misses": {
+            label: {"count": count, "pct": round(100 * count / total, 1) if total else None}
+            for label, count in misses.items()
+        },
+        "hint": {name: _ratio(*counts) for name, counts in hint.items()},
+    }
+
+
 def summary(today: date | None = None) -> dict:
     return {
         "activation": activation_24h(),
@@ -143,5 +174,6 @@ def summary(today: date | None = None) -> dict:
         "accuracy": accuracy_by_interval(),
         "sessions": sessions_completed(),
         "days": day_mix(),
+        "writing": writing_report(),
         "buckets": [b for b, _, _ in INTERVAL_BUCKETS],
     }

@@ -11,6 +11,7 @@ import { config } from "@/lib/config";
 import { primaryMeaning } from "@/lib/domain/content";
 import type { Grade, LangCode, SessionCard, Word } from "@/lib/domain/types";
 import { useT } from "@/lib/i18n";
+import { loadStrokeData } from "@/lib/strokes";
 import { track } from "@/lib/store/actions";
 
 type Phase = "guided" | "guided_done" | "recall" | "result";
@@ -91,6 +92,7 @@ export function WritingCard({
         outlineColor: css.getPropertyValue("--border").trim() || "#E6E0D6",
         highlightColor: "#4A90E2",
         highlightCompleteColor: mode === "guided" ? "#2A9D8F" : null,
+        charDataLoader: loadStrokeData,
         onLoadCharDataError: () => !cancelled && setLoadError(true),
       });
       writer.current = w;

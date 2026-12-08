@@ -1,5 +1,6 @@
 /**
- * Acceso: Django entrega las credenciales y aquí se guardan en cookies httpOnly.
+ * Acceso (correo, registro y Google): Django entrega las credenciales y aquí se guardan en cookies httpOnly.
+ * Un 409 (`google_consent_required`) y cualquier otro error pasan tal cual, sin cookies.
  * El navegador solo recibe { ok: true } o la clave de error (Docs/10-api.md §2).
  */
 import { NextResponse, type NextRequest } from "next/server";
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     clearTokens(out);
     return out;
   }
-  if (action !== "login" && action !== "register") return NextResponse.json({ error: "not_found", detail: {} }, { status: 404 });
+  if (action !== "login" && action !== "register" && action !== "google") return NextResponse.json({ error: "not_found", detail: {} }, { status: 404 });
 
   let res: Response;
   try {

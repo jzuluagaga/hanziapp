@@ -21,6 +21,14 @@ export default function DataPolicyPage() {
               <p className="mt-1 leading-relaxed text-ink-2">{t(`policy.s${n}.body`)}</p>
             </section>
           ))}
+          {/* R-DAT-11: la política nombra a cada proveedor que trata datos personales y su país. */}
+          <section>
+            <h2 className="text-lg font-extrabold">{t("policy.providers.title")}</h2>
+            <p className="mt-1 leading-relaxed text-ink-2">{t("policy.providers.intro")}</p>
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-ink-2">
+              <li>{t("policy.provider.google")}</li>
+            </ul>
+          </section>
         </div>
       </Container>
     </div>

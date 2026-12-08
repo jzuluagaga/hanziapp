@@ -22,7 +22,7 @@
 | **V3 · Cobrar** | Primer ingreso | Estudiantes de HSK 3 en adelante | Esquema |
 | **V4 · Pronunciación** | Evaluación de voz con un servicio externo | Plan Pro | Esquema |
 
-**Primer corte usable (V1a).** V1 se entrega en dos cortes. **V1a** (23 historias) es lo mínimo para poner el producto en manos de una clase y empezar a medir: contenido publicado, cuenta, lectura, escucha, guardado y reanudación, racha y tablero de retención. **V1b** (12 historias) se construye mientras V1a ya está en uso: escritura, diccionario, progreso, perfil, eliminación de cuenta y corrección de contenido.
+**Primer corte usable (V1a).** V1 se entrega en dos cortes. **V1a** (23 historias) es lo mínimo para poner el producto en manos de una clase y empezar a medir: contenido publicado, cuenta, lectura, escucha, guardado y reanudación, racha y tablero de retención. **V1b** (13 historias) se construye mientras V1a ya está en uso: escritura, diccionario, progreso, perfil, acceso con Google (`D-45`), eliminación de cuenta y corrección de contenido.
 
 Durante V1a se atiende a mano lo que V1b automatiza: una solicitud de eliminación de cuenta se resuelve por correo en el plazo de `R-DAT-09`; un error de contenido se corrige republicando la palabra; los avisos de error llegan por un enlace de correo visible en la aplicación.
 
@@ -70,7 +70,7 @@ Lo que debe existir antes de la primera pantalla para no pagar deuda después.
 |---|---|---|---|---|---|
 | HU-E02-01 | U | Crear mi cuenta | Me registro con correo aceptando la política; en V2, conservo lo hecho como invitado | V1a | R-CTA-05, R-CTA-10, R-DAT-01, R-DAT-02, R-DAT-03, R-CTA-03, R-CTA-04 |
 | HU-E02-02 | U | Acceder y recuperar mi contraseña | Entro, salgo y recupero el acceso sin ayuda | V1a | R-CTA-01, R-CTA-08, R-CTA-09 |
-| HU-E02-03 | U | Entrar con Google | Accedo sin crear contraseña | V2 | R-CTA-07 |
+| HU-E02-03 | U | Entrar con Google | Accedo, o creo mi cuenta, con Google sin crear contraseña | V1b | R-CTA-05, R-CTA-06, R-CTA-07, R-CTA-10, R-DAT-01, R-DAT-02, R-DAT-11 |
 | HU-E02-04 | U | Verificar mi correo sin que me frene | Estudio desde el primer minuto y verifico cuando quiera | V2 | R-CTA-06 |
 | HU-E02-05 | U | Empezar en mi nivel | Digo mi nivel, marco lo que ya sé y, si quiero, mi fecha de examen | V2 | R-REP-03, R-PRO-07 |
 
@@ -182,7 +182,7 @@ La causa de abandono del MVP anterior. Atraviesa lectura, escucha y escritura.
 |---|---|---|---|---|---|---|
 | E00 Cimientos | 4 |  |  |  |  | 4 |
 | E01 Descubrir y probar |  |  | 3 |  |  | 3 |
-| E02 Crear cuenta y empezar | 2 |  | 3 |  |  | 5 |
+| E02 Crear cuenta y empezar | 2 | 1 | 2 |  |  | 5 |
 | E03 Estudiar hoy | 4 |  | 2 |  |  | 6 |
 | E04 Escuchar | 2 |  |  |  |  | 2 |
 | E05 Escribir caracteres |  | 3 |  |  |  | 3 |
@@ -196,7 +196,7 @@ La causa de abandono del MVP anterior. Atraviesa lectura, escucha y escritura.
 | E13 Operar el contenido | 3 | 2 |  |  |  | 5 |
 | E14 Operar el producto | 1 |  | 1 |  |  | 2 |
 | E15 Pronunciación |  |  |  |  | 2 | 2 |
-| **Total** | **23** | **12** | **16** | **5** | **2** | **58** |
+| **Total** | **23** | **13** | **15** | **5** | **2** | **58** |
 
 ## 5. Dependencias
 
@@ -211,7 +211,7 @@ Orden de construcción sugerido dentro de V1. Una historia no empieza hasta que 
 | 5 | V1a | HU-E06-02, HU-E06-03, HU-E03-04, HU-E04-01, HU-E04-02, HU-E09-02, HU-E14-01 | Paso 4 |
 | | | **Primer corte usable: empieza la medición con una clase** | |
 | 6 | V1b | HU-E05-01, HU-E05-02, HU-E05-03 | Paso 5 |
-| 7 | V1b | HU-E07-01, HU-E07-02, HU-E07-03, HU-E07-04, HU-E13-04, HU-E13-05 | Paso 2 |
+| 7 | V1b | HU-E07-01, HU-E07-02, HU-E07-03, HU-E07-04, HU-E13-04, HU-E13-05, HU-E02-03 | Paso 2 |
 | 8 | V1b | HU-E09-01, HU-E10-01, HU-E10-03 | Pasos 3 y 4 |
 
 **Decisiones de V2 a V4 que condicionan el modelo de V1** (se diseñan ahora aunque se construyan después):

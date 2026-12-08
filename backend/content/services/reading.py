@@ -39,6 +39,19 @@ def writing_levels(chars) -> dict[str, int]:
     return dict(Character.objects.filter(char__in=list(chars), writing_level__isnull=False).values_list("char", "writing_level"))
 
 
+def level_characters(levels: list[int]) -> dict[str, int]:
+    """Carácter → primer nivel pedido en que aparece (lista de escritura o palabras del sílabo)."""
+    first: dict[str, int] = {}
+    listed = Character.objects.filter(writing_level__in=levels).values_list("char", "writing_level")
+    words = Word.objects.filter(hsk_level__in=levels, retired_at__isnull=True).values_list("hanzi", "hsk_level")
+    for char, lvl in listed:
+        first[char] = min(first.get(char, lvl), lvl)
+    for hanzi, lvl in words:
+        for char in characters_of(hanzi):
+            first[char] = min(first.get(char, lvl), lvl)
+    return first
+
+
 def chars_without_strokes(chars) -> set[str]:
     return set(Character.objects.filter(char__in=list(chars), has_stroke_data=False).values_list("char", flat=True))
 

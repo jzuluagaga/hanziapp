@@ -23,11 +23,11 @@ Claves de error comunes: `not_authenticated` (401), `invalid_input` (400, con `d
 ## 2. Acceso a través de Next
 
 ```
-Navegador ──▶ /api/auth/{login,register,logout}   (Next) ──▶ /api/v1/auth/…  (Django)
+Navegador ──▶ /api/auth/{login,register,google,logout} (Next) ──▶ /api/v1/auth/…  (Django)
           ──▶ /api/v1/<ruta>                      (Next) ──▶ /api/v1/<ruta>   (Django)
 ```
 
-- `login` y `register` reciben las credenciales de Django, guardan `access` y `refresh` en cookies `httpOnly`, `Secure` (en producción) y `SameSite=Lax`, y devuelven solo `{ "ok": true }`.
+- `login`, `register` y `google` reciben las credenciales de Django, guardan `access` y `refresh` en cookies `httpOnly`, `Secure` (en producción) y `SameSite=Lax`, y devuelven solo `{ "ok": true }`.
 - El reenvío añade `Authorization` desde la cookie y `X-Forwarded-For` con la dirección del estudiante; Django la lee con `DRF_NUM_PROXIES` para limitar peticiones por persona y no por servidor (`Q-12`). Si Django responde 401 y hay `refresh`, renueva una vez y repite la petición.
 - `logout` borra las dos cookies.
 
@@ -44,9 +44,10 @@ Navegador ──▶ /api/auth/{login,register,logout}   (Next) ──▶ /api/v1
 |---|---|---|---|
 | `POST /auth/register` | `name, email, password, policy_version, is_adult, reminder_consent, cohort?, timezone?` | 201 `{access, refresh}` | `signup_closed` (403), `policy_not_accepted`, `adult_required`, `email_taken`, `weak_password` (400) |
 | `POST /auth/login` | `email, password` | `{access, refresh}` | `invalid_credentials` (401), `account_locked` (423), `account_suspended` (403) |
+| `POST /auth/google` | `id_token`; si la cuenta no existe, además `policy_version, is_adult, reminder_consent?, cohort?, timezone?` | 200 `{access, refresh}`, de una cuenta existente o recién creada. Una cuenta existente con ese correo entra y queda con el correo verificado; si no lo estaba, su contraseña se invalida y sus refresh tokens pasan a la lista negra (preapropiación); una nueva queda como la de correo, con el correo verificado y sin contraseña utilizable (`R-CTA-07`) | `not_authenticated` (401: token inválido, vencido o de otro cliente, correo no verificado por Google, o Google sin configurar), `google_consent_required` (409, `detail: {email}`: no hay cuenta y faltan `policy_version` e `is_adult`; se reenvía el mismo `id_token` con ellos), `signup_closed` (403), `policy_not_accepted`, `adult_required` (400), `account_suspended` (403) |
 | `POST /auth/refresh` | `refresh` | `{access, refresh}` | `not_authenticated` |
 | `POST /auth/password-reset` | `email` | 200 siempre, sin revelar si existe | `rate_limited` |
-| `POST /auth/password-reset/confirm` | `uid, token, new_password` | 200 | `reset_link_invalid` |
+| `POST /auth/password-reset/confirm` | `uid, token, new_password` | 200; cierra las sesiones abiertas (refresh tokens a la lista negra) | `reset_link_invalid` |
 | `GET /me` | — | Ver abajo | — |
 | `PATCH /me/profile` | Cualquier campo de `profile` | `profile` | `language_inactive`, `limit_out_of_range`, `timezone_invalid` |
 | `POST /me/policy/accept` | `version` | `policy` | `policy_version_mismatch` |
@@ -142,4 +143,4 @@ Devuelve 200 `{answer: {client_id, grade, counted, introduced_new}, session: {st
 
 ## 8. Lo que no está en V1
 
-Mazos propios, repaso libre, deshacer, meta de examen, invitado, exportación de datos y cobro tienen su lugar en el modelo, pero no tienen ruta hasta su versión (`05-mapa-de-historias.md`, sección 5). Google (`POST /auth/google`) se conserva del código anterior y se activa en V2 (`HU-E02-03`).
+Mazos propios, repaso libre, deshacer, meta de examen, invitado, exportación de datos y cobro tienen su lugar en el modelo, pero no tienen ruta hasta su versión (`05-mapa-de-historias.md`, sección 5).

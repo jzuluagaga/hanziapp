@@ -14,4 +14,6 @@ class EntitlementsConfig(AppConfig):
         def _default_grant(sender, account, **kwargs):
             services.grant_default(account)
 
-        account_created.connect(_default_grant, dispatch_uid="entitlements_default_grant")
+        # weak=False: la función es local a ready() y, con la referencia débil por defecto, el recolector de
+        # basura la borraba y las cuentas nuevas se quedaban sin el plan Free.
+        account_created.connect(_default_grant, weak=False, dispatch_uid="entitlements_default_grant")

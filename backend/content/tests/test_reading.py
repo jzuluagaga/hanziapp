@@ -6,7 +6,7 @@ from analytics.models import Event
 from content.models import ContentReport, Word
 from content.services.editorial import publish_word, start_correction
 from content.services.reports import close_report
-from hanzi_backend.testing import client_for, make_word, publish_word as publish_fixture, student
+from hanzi_backend.testing import TEST_YEAR, client_for, make_word, publish_word as publish_fixture, student
 from ops.models import AuditLog
 from scheduling.models import ReviewState
 
@@ -112,7 +112,7 @@ class E13Operations(TestCase):
 
         word = self.publish_he()
         user = student()
-        now = datetime(2026, 12, 1, tzinfo=tz.utc)
+        now = datetime(TEST_YEAR, 12, 1, tzinfo=tz.utc)
         ReviewState.objects.create(account=user, skill="recognition", unit_key=str(word.pk), word=word, stability=12,
                                    difficulty=5, fsrs_state=2, due_at=now, due_day=now.date(), last_review_at=now,
                                    last_review_day=now.date())

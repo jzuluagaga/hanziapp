@@ -1,4 +1,5 @@
 """Pruebas de HU-E11-01 y del freno de costos (Q-29)."""
+import gc
 import uuid
 from datetime import datetime, timedelta, timezone as tz
 from decimal import Decimal
@@ -11,9 +12,9 @@ from analytics.models import Event
 from decks.models import Deck
 from entitlements import services
 from entitlements.models import Grant, Plan, UsageRecord
-from hanzi_backend.testing import at, client_for, set_param, setup_catalog, start, student
+from hanzi_backend.testing import TEST_YEAR, at, client_for, set_param, setup_catalog, start, student
 
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)
+DAY1 = datetime(TEST_YEAR, 12, 1, 15, 0, tzinfo=tz.utc)
 
 
 class E11Engine(TestCase):
@@ -117,3 +118,12 @@ class E00Usage(TestCase):
         self.assertEqual(UsageRecord.objects.filter(account=user).count(), 1)
         self.assertEqual(services.quota_remaining(user, "pronunciation.assess"), 4)
         self.assertEqual(Event.objects.filter(name="quota_consumed").count(), 1)
+
+
+class DefaultGrantSignal(TestCase):
+    def test_default_grant_survives_garbage_collection(self):
+        # El receptor de account_created se define dentro de ready(); si se conecta con referencia débil,
+        # el recolector lo borra y la cuenta nueva queda sin plan Free (solo se veía con DEBUG=False).
+        gc.collect()
+        user = student("gc@example.com")
+        self.assertTrue(Grant.objects.filter(account=user, origin=Grant.Origin.DEFAULT, plan_code="free").exists())

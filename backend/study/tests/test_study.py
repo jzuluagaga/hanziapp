@@ -8,12 +8,12 @@ from django.test import TestCase
 from analytics.models import Event
 from content.models import Character, Word
 from decks.models import Deck
-from hanzi_backend.testing import answer, at, client_for, make_level, make_word, set_param, setup_catalog, start, student
+from hanzi_backend.testing import TEST_YEAR, answer, at, client_for, make_level, make_word, set_param, setup_catalog, start, student
 from scheduling.models import ReviewState
 from study.models import Answer, StudySession
 from study.services import expire_sessions
 
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)  # 10:00 en Bogotá
+DAY1 = datetime(TEST_YEAR, 12, 1, 15, 0, tzinfo=tz.utc)  # 10:00 en Bogotá
 
 
 class Base(TestCase):
