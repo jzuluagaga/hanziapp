@@ -15,7 +15,7 @@ from analytics.metrics import (
 from analytics.models import AccountKey, Event
 from analytics.schemas import FORBIDDEN_FIELDS, SCHEMAS
 from analytics.services import EventSchemaError, emit
-from hanzi_backend.testing import client_for, student
+from hanzi_backend.testing import TEST_YEAR, client_for, student
 from ops import params
 from ops.models import Parameter
 
@@ -93,7 +93,7 @@ class E14Dashboard(TestCase):
         return key
 
     def test_e14_01_retention_by_day(self):
-        d = date(2026, 12, 1)
+        d = date(TEST_YEAR, 12, 1)
         self._account(d, [0, 1, 7])
         self._account(d, [0, 28])
         self._account(d, [])  # nunca se activó: no cuenta
@@ -101,7 +101,7 @@ class E14Dashboard(TestCase):
         self.assertEqual((r[1]["num"], r[7]["num"], r[28]["num"], r[1]["den"]), (1, 1, 1, 2))
 
     def test_e14_01_week4_retention(self):
-        d = date(2026, 12, 1)
+        d = date(TEST_YEAR, 12, 1)
         self._account(d, [0, 22])
         self._account(d, [0, 29])
         self._account(d, [0], cohort="b")
@@ -176,7 +176,7 @@ class E14Dashboard(TestCase):
 
     def test_m01_activation_24h(self):
         # M-01: respuesta contada en las 24 h siguientes al registro ÷ cuentas registradas.
-        t0 = datetime(2026, 12, 1, 10, 0, tzinfo=tz.utc)
+        t0 = datetime(TEST_YEAR, 12, 1, 10, 0, tzinfo=tz.utc)
         self.assertEqual(activation_24h(), {})
 
         def account(cohort, *answers_at, counted=True):
@@ -220,7 +220,7 @@ class E14Dashboard(TestCase):
                          [(3, 4, 75.0), (0, 2, 0.0), (1, 1, 100.0)])
 
     def test_e14_01_dashboard_draws_svg_and_loads_nothing_from_outside(self):
-        d = date(2026, 12, 1)
+        d = date(TEST_YEAR, 12, 1)
         self._account(d, [0, 22], cohort="clase-a")
         self._account(d, [0], cohort="clase-b")
         for days, grade in [(1, "pass"), (3, "fail"), (30, "pass")]:

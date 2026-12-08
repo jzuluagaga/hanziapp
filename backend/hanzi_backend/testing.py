@@ -18,6 +18,12 @@ from decks.services import build_system_decks
 from ops import params
 from ops.models import Parameter
 
+# Año de las fechas fijas de las pruebas. Va en el futuro lejano para que la hora real nunca las alcance:
+# las cuentas y el contenido se crean con la hora real, y una fecha fija ya pasada los deja "en el
+# futuro" respecto al día de la prueba (fallaban 49 pruebas desde el 2 de diciembre de 2026).
+# 2093 tiene el mismo calendario que 2026 (no bisiesto, empieza en jueves): mismos días de la semana.
+TEST_YEAR = 2093
+
 HANZI = "爱八爸杯北本不菜茶吃出大的点电东都读对多儿二饭飞分服高个工狗汉好号喝和很后话回会火鸡几家叫姐今九开看块来老了冷里六吗买猫么没妹门们米名明那男你年娘牛女朋漂苹七钱前请去热人认日三商上少谁什生师十时是书水睡说四岁他她太天听同外玩我五午西喜下先现想小些写谢星学一衣医椅有雨语月在再怎张这中钟住字子昨作坐做"
 
 

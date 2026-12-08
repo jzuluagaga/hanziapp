@@ -8,9 +8,9 @@ from analytics.models import Event
 from content.models import Word
 from decks.models import Deck, DeckWord
 from decks.services import build_system_decks
-from hanzi_backend.testing import answer, at, client_for, make_level, make_word, set_param, start, student
+from hanzi_backend.testing import TEST_YEAR, answer, at, client_for, make_level, make_word, set_param, start, student
 
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)
+DAY1 = datetime(TEST_YEAR, 12, 1, 15, 0, tzinfo=tz.utc)
 
 
 class E08Decks(TestCase):

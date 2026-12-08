@@ -12,9 +12,9 @@ from analytics.models import Event
 from decks.models import Deck
 from entitlements import services
 from entitlements.models import Grant, Plan, UsageRecord
-from hanzi_backend.testing import at, client_for, set_param, setup_catalog, start, student
+from hanzi_backend.testing import TEST_YEAR, at, client_for, set_param, setup_catalog, start, student
 
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)
+DAY1 = datetime(TEST_YEAR, 12, 1, 15, 0, tzinfo=tz.utc)
 
 
 class E11Engine(TestCase):
