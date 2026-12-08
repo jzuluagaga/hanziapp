@@ -4,7 +4,7 @@ import { Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { GoogleButton } from "@/components/auth/google-button";
+import { GoogleButton, GoogleConsent, useGoogleAuth } from "@/components/auth/google-button";
 import { AuthShell } from "@/components/layout/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, inputClass } from "@/components/ui/primitives";
@@ -37,6 +37,7 @@ function Signup() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const db = useDb();
+  const google = useGoogleAuth();
   useEffect(() => {
     if (!db.config) void loadConfig();
   }, [db.config]);
@@ -49,13 +50,26 @@ function Signup() {
   };
   const valid = !errors.name && !errors.email && !errors.password && !errors.consent;
 
+  const cohortNote = cohort && (
+    <p className="mb-4 flex items-center justify-center gap-2 rounded-2xl bg-info-soft px-4 py-3 text-sm font-bold text-info">
+      <Users className="size-4" aria-hidden /> {t("auth.signup.cohort")}
+    </p>
+  );
+
+  // Cuenta nueva con Google: un paso aparte, sin el formulario de correo debajo.
+  if (google.pending) {
+    return (
+      <AuthShell pose="celebrando" title={t("auth.google.consent.title")} subtitle={t("auth.google.consent.body")}>
+        {cohortNote}
+        <GoogleConsent google={google} cohort={cohort} />
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell pose="celebrando" title={t("auth.signup.title")} subtitle={t("auth.signup.subtitle")}>
-      {cohort && (
-        <p className="mb-4 flex items-center justify-center gap-2 rounded-2xl bg-info-soft px-4 py-3 text-sm font-bold text-info">
-          <Users className="size-4" aria-hidden /> {t("auth.signup.cohort")}
-        </p>
-      )}
+      {cohortNote}
+      <GoogleButton google={google} />
       <form
         noValidate
         className="space-y-4"
@@ -117,7 +131,6 @@ function Signup() {
           </Link>
         </p>
       </form>
-      <GoogleButton cohort={cohort} />
     </AuthShell>
   );
 }

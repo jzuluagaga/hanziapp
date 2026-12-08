@@ -4,7 +4,7 @@ import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { GoogleButton } from "@/components/auth/google-button";
+import { GoogleButton, GoogleConsent, useGoogleAuth } from "@/components/auth/google-button";
 import { AuthShell } from "@/components/layout/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/primitives";
@@ -26,14 +26,25 @@ export default function LoginPage() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const google = useGoogleAuth();
 
   useEffect(() => {
     if (hydrated && db.auth === "unknown") void loadMe();
     if (hydrated && isSignedIn(db)) router.replace("/today");
   }, [hydrated, db, router]);
 
+  // Sin cuenta todavía: Google lleva al mismo paso de consentimiento que el registro.
+  if (google.pending) {
+    return (
+      <AuthShell pose="celebrando" title={t("auth.google.consent.title")} subtitle={t("auth.google.consent.body")}>
+        <GoogleConsent google={google} />
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell title={t("auth.login.title")} subtitle={t("auth.login.subtitle")}>
+      <GoogleButton google={google} />
       <form
         className="space-y-4"
         onSubmit={async (e) => {
@@ -81,7 +92,6 @@ export default function LoginPage() {
           </Link>
         </p>
       </form>
-      <GoogleButton />
     </AuthShell>
   );
 }
