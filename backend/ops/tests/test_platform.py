@@ -11,12 +11,12 @@ from django.urls import get_resolver
 
 from content.models import Word
 from decks.services import build_system_decks
-from hanzi_backend.testing import answer, at, client_for, make_level, make_word, publish_word, set_param, start, student
+from hanzi_backend.testing import TEST_YEAR, answer, at, client_for, make_level, make_word, publish_word, set_param, start, student
 from languages.models import Language
 from ops import params
 from ops.models import AuditLog, Parameter
 
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)
+DAY1 = datetime(TEST_YEAR, 12, 1, 15, 0, tzinfo=tz.utc)
 KEY = re.compile(r"^[a-z_]+$")
 
 
