@@ -1,5 +1,6 @@
 """Pruebas de E02 y E10-01 (Docs/historias/)."""
 from datetime import datetime, timedelta, timezone as tz
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -9,7 +10,7 @@ from django.utils.http import urlsafe_base64_encode
 
 from analytics.models import Event
 from entitlements.models import Grant
-from hanzi_backend.testing import at, client_for, make_level, set_param, student
+from hanzi_backend.testing import TEST_YEAR, at, client_for, make_level, set_param, student
 from languages.models import Language
 from ops import params
 from privacy.models import Consent, PolicyAcceptance
@@ -17,7 +18,7 @@ from scheduling.models import ReviewState
 from users.services import local_day
 
 User = get_user_model()
-DAY1 = datetime(2026, 12, 1, 15, 0, tzinfo=tz.utc)
+DAY1 = datetime(TEST_YEAR, 12, 1, 15, 0, tzinfo=tz.utc)
 
 
 def register(client, **over):
@@ -105,10 +106,14 @@ class E02Access(TestCase):
         c = client_for()
         self.assertEqual(c.post("/api/v1/auth/password-reset", {"email": "nadie@example.com"}, format="json").json(), {"ok": True})
         self.assertEqual(c.post("/api/v1/auth/password-reset", {"email": "ana@example.com"}, format="json").json(), {"ok": True})
+        old_refresh = self.login().json()["refresh"]  # antes del enlace: entrar cambia last_login y el token
+        self.user.refresh_from_db()
         uid = urlsafe_base64_encode(force_bytes(self.user.pk))
         token = PasswordResetTokenGenerator().make_token(self.user)
         body = {"uid": uid, "token": token, "new_password": "otra-clave-segura-9"}
         self.assertEqual(c.post("/api/v1/auth/password-reset/confirm", body, format="json").status_code, 200)
+        # Una contraseña nueva cierra las sesiones abiertas con la anterior.
+        self.assertEqual(c.post("/api/v1/auth/refresh", {"refresh": old_refresh}, format="json").status_code, 401)
         self.assertEqual(c.post("/api/v1/auth/password-reset/confirm", body, format="json").json()["error"], "reset_link_invalid")
         self.assertEqual(self.login("otra-clave-segura-9").status_code, 200)
         self.assertTrue(Event.objects.filter(name="password_reset_completed").exists())
@@ -130,6 +135,135 @@ class E02Access(TestCase):
 
     def test_password_hasher(self):
         self.assertTrue(self.user.password.startswith(("pbkdf2_sha256$", "argon2")))
+
+
+GOOGLE_VERIFY = "users.views.google_id_token.verify_oauth2_token"
+
+
+def google_claims(email="ana@example.com", verified=True, name="Ana Google"):
+    return {"email": email, "email_verified": verified, "name": name, "aud": "test"}
+
+
+@override_settings(GOOGLE_CLIENT_ID="test")
+class E02Google(TestCase):
+    """HU-E02-03. Ninguna prueba llama a Google: la verificación del token se simula."""
+
+    def google(self, claims=None, *, token="token-de-prueba", **body):
+        with mock.patch(GOOGLE_VERIFY, return_value=claims or google_claims()) as verify:
+            r = client_for().post("/api/v1/auth/google", {"id_token": token, **body}, format="json")
+        return r, verify
+
+    def consent(self, **over):
+        return {"policy_version": params.value("data_policy_version"), "is_adult": True, **over}
+
+    def test_e02_03_links_existing_verified_account(self):
+        user = student()
+        self.assertIsNone(user.email_verified_at)
+        password_login = client_for().post("/api/v1/auth/login", {"email": user.email, "password": "clave-segura-123"},
+                                           format="json").json()
+        rotated = client_for().post("/api/v1/auth/refresh", {"refresh": password_login["refresh"]}, format="json").json()
+        r, verify = self.google(google_claims(email="ANA@example.com"))
+        self.assertEqual((r.status_code, set(r.json())), (200, {"access", "refresh"}))
+        verify.assert_called_once()
+        self.assertEqual(verify.call_args.args[2], "test")  # se exige que el token sea para nuestro cliente
+        self.assertEqual(User.objects.count(), 1)
+        user.refresh_from_db()
+        self.assertIsNotNone(user.email_verified_at)  # R-CTA-07
+        # El correo no estaba verificado: la contraseña pudo ponerla otra persona que registró la cuenta
+        # antes (preapropiación). Se invalida y se cierran las sesiones que se abrieron con ella.
+        self.assertFalse(user.has_usable_password())
+        for old in (password_login["refresh"], rotated["refresh"]):  # también la sesión ya renovada
+            refresh = client_for().post("/api/v1/auth/refresh", {"refresh": old}, format="json")
+            self.assertEqual(refresh.status_code, 401)
+        self.assertEqual(client_for().post("/api/v1/auth/refresh", {"refresh": r.json()["refresh"]},
+                                           format="json").status_code, 200)  # la sesión de Google sigue
+        self.assertTrue(Event.objects.filter(name="login_succeeded", props__method="google").exists())
+        # La cuenta suspendida sigue sin entrar.
+        user.suspended_at = datetime.now(tz.utc)
+        user.save()
+        self.assertEqual(self.google()[0].json()["error"], "account_suspended")
+
+    def test_e02_03_unverified_email_rejected(self):
+        for existing in (False, True):
+            if existing:
+                student()
+            r, _ = self.google(google_claims(verified=False), **self.consent())
+            self.assertEqual((r.status_code, r.json()["error"]), (401, "not_authenticated"))
+            self.assertEqual(User.objects.count(), 1 if existing else 0)
+        self.assertFalse(Event.objects.filter(name="login_succeeded").exists())
+
+    def test_e02_03_invalid_token_rejected(self):
+        with mock.patch(GOOGLE_VERIFY, side_effect=ValueError("Token expired")):
+            r = client_for().post("/api/v1/auth/google", {"id_token": "vencido", **self.consent()}, format="json")
+        self.assertEqual((r.status_code, r.json()["error"]), (401, "not_authenticated"))
+        with mock.patch(GOOGLE_VERIFY, side_effect=ValueError("Wrong recipient")):  # emitido para otro cliente
+            r = client_for().post("/api/v1/auth/google", {"id_token": "otro-cliente"}, format="json")
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(client_for().post("/api/v1/auth/google", {}, format="json").status_code, 401)  # sin token
+        with override_settings(GOOGLE_CLIENT_ID=""):  # sin cliente configurado no hay acceso con Google
+            self.assertEqual(self.google()[0].status_code, 401)
+        self.assertFalse(User.objects.exists())
+
+    def test_e02_03_new_account_requires_policy_and_adult(self):
+        r, _ = self.google()
+        self.assertEqual((r.status_code, r.json()), (409, {"error": "google_consent_required",
+                                                           "detail": {"email": "ana@example.com"}}))
+        self.assertEqual(self.google(policy_version="", is_adult=True)[0].json()["error"], "policy_not_accepted")
+        self.assertEqual(self.google(**self.consent(policy_version="1999-01"))[0].json()["error"], "policy_not_accepted")
+        self.assertEqual(self.google(policy_version=params.value("data_policy_version"))[0].json()["error"], "adult_required")
+        self.assertEqual(self.google(**self.consent(is_adult=False))[0].json()["error"], "adult_required")
+        self.assertFalse(User.objects.exists())
+
+    def test_e02_03_new_account_like_email_signup(self):
+        r, _ = self.google(**self.consent(timezone="America/Lima"))
+        self.assertEqual((r.status_code, set(r.json())), (200, {"access", "refresh"}))
+        u = User.objects.get()
+        self.assertEqual(u.email, "ana@example.com")
+        self.assertEqual((u.profile.name, u.profile.ui_language_id, u.profile.study_language_id, u.profile.timezone),
+                         ("Ana Google", "es", "es", "America/Lima"))
+        self.assertEqual(u.profile.new_limit_recognition, 10)
+        self.assertEqual(Grant.objects.get(account=u).plan_code, "free")
+        self.assertEqual(PolicyAcceptance.objects.get(account=u).version, params.value("data_policy_version"))
+        current = {c.purpose: c.granted for c in Consent.objects.filter(account=u)}
+        self.assertEqual(current, {"general": True, "reminder_email": False, "voice_recording": False})
+        self.assertIsNotNone(u.email_verified_at)
+        self.assertFalse(u.has_usable_password())
+        self.assertEqual(set(Event.objects.values_list("name", flat=True)),
+                         {"account_registered", "policy_accepted", "login_succeeded"})
+        self.assertTrue(Event.objects.filter(name="login_succeeded", props__method="google").exists())
+        self.assertNotIn("token-de-prueba", str(list(Event.objects.values_list("props", flat=True))))  # no se registra
+        # El recordatorio solo se marca si la persona lo marca.
+        self.google(google_claims(email="luis@example.com", name=""), **self.consent(reminder_consent=True))
+        luis = User.objects.get(email="luis@example.com")
+        self.assertEqual(luis.profile.name, "luis")  # sin nombre en Google, la parte local del correo
+        self.assertTrue(Consent.objects.get(account=luis, purpose="reminder_email").granted)
+
+    def test_e02_03_signup_closed_blocks_new_accounts(self):
+        set_param("signup_mode", "closed")
+        for body in ({}, self.consent()):
+            r, _ = self.google(**body)
+            self.assertEqual((r.status_code, r.json()["error"]), (403, "signup_closed"))
+        self.assertFalse(User.objects.exists())
+        set_param("signup_mode", "open")
+        student()
+        set_param("signup_mode", "closed")  # las cuentas que ya existen siguen entrando
+        self.assertEqual(self.google()[0].status_code, 200)
+
+
+    def test_e02_03_verified_account_keeps_password(self):
+        # Si el correo ya estaba verificado, la contraseña es de su dueño y sigue sirviendo.
+        user = student()
+        user.email_verified_at = datetime.now(tz.utc)
+        user.save()
+        self.assertEqual(self.google()[0].status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.has_usable_password())
+
+    def test_e02_03_new_account_keeps_class_cohort(self):
+        # D-45: Google se adelanta para el registro en clase; la cohorte del enlace no se pierde.
+        self.google(**self.consent(cohort="clase-a"))
+        self.assertEqual(User.objects.get().cohort, "clase-a")
+        self.assertTrue(Event.objects.filter(name="account_registered", props__has_cohort=True).exists())
 
 
 class E10Profile(TestCase):
@@ -178,8 +312,8 @@ class E10Profile(TestCase):
             self.assertEqual(local_day(self.user), DAY1.date())  # hoy sigue con la zona anterior
         self.user.refresh_from_db()
         # Mañana a las 05:00 de Bogotá rige ya Shanghái (18:00 allí).
-        tomorrow = datetime(2026, 12, 2, 10, 0, tzinfo=tz.utc)
-        self.assertEqual(local_day(self.user, tomorrow), datetime(2026, 12, 2).date())
+        tomorrow = datetime(TEST_YEAR, 12, 2, 10, 0, tzinfo=tz.utc)
+        self.assertEqual(local_day(self.user, tomorrow), datetime(TEST_YEAR, 12, 2).date())
         self.assertEqual(local_day(self.user, DAY1 - timedelta(days=5)), (DAY1 - timedelta(days=5)).date())
 
     def test_e10_01_profile_event_has_field_names_only(self):

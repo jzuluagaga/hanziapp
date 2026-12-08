@@ -9,12 +9,13 @@ from django.test import SimpleTestCase, TestCase
 
 from analytics import charts
 from analytics.metrics import (
-    accuracy_by_interval, activation_24h, retention_by_day, sessions_completed, week4_retention,
+    accuracy_by_interval, activation_24h, retention_by_day, sessions_completed, summary, week4_retention,
+    writing_report,
 )
 from analytics.models import AccountKey, Event
 from analytics.schemas import FORBIDDEN_FIELDS, SCHEMAS
 from analytics.services import EventSchemaError, emit
-from hanzi_backend.testing import client_for, student
+from hanzi_backend.testing import TEST_YEAR, client_for, student
 from ops import params
 from ops.models import Parameter
 
@@ -92,7 +93,7 @@ class E14Dashboard(TestCase):
         return key
 
     def test_e14_01_retention_by_day(self):
-        d = date(2026, 12, 1)
+        d = date(TEST_YEAR, 12, 1)
         self._account(d, [0, 1, 7])
         self._account(d, [0, 28])
         self._account(d, [])  # nunca se activó: no cuenta
@@ -100,7 +101,7 @@ class E14Dashboard(TestCase):
         self.assertEqual((r[1]["num"], r[7]["num"], r[28]["num"], r[1]["den"]), (1, 1, 1, 2))
 
     def test_e14_01_week4_retention(self):
-        d = date(2026, 12, 1)
+        d = date(TEST_YEAR, 12, 1)
         self._account(d, [0, 22])
         self._account(d, [0, 29])
         self._account(d, [0], cohort="b")
@@ -119,6 +120,35 @@ class E14Dashboard(TestCase):
         acc = accuracy_by_interval()["recognition"]
         self.assertEqual((acc["1"]["num"], acc["1"]["den"]), (1, 2))
         self.assertEqual((acc["2-6"]["pct"], acc["21+"]["pct"], acc["7-20"]["den"]), (100.0, 100.0, 0))
+
+    def test_m10_writing_report(self):
+        rows = [
+            {"grade": "pass", "stroke_misses": 0, "hint_used": False},
+            {"grade": "pass", "stroke_misses": 1, "hint_used": False},
+            {"grade": "fail", "stroke_misses": 3, "hint_used": False},
+            {"grade": "fail", "stroke_misses": 5, "hint_used": True},
+            {"grade": "fail", "stroke_misses": 0, "hint_used": True},
+        ]
+        for props in rows:
+            Event.objects.create(name="answer_recorded", occurred_at=datetime.now(tz.utc),
+                                 props={"skill": "writing", "mode": "recall", **props})
+        # No cuentan: práctica con guía ni otras habilidades.
+        Event.objects.create(name="answer_recorded", occurred_at=datetime.now(tz.utc),
+                             props={"skill": "writing", "mode": "guided", "grade": "pass",
+                                    "stroke_misses": 0, "hint_used": False})
+        Event.objects.create(name="answer_recorded", occurred_at=datetime.now(tz.utc),
+                             props={"skill": "recognition", "grade": "pass"})
+
+        r = writing_report()
+
+        self.assertEqual((r["recall"]["num"], r["recall"]["den"], r["recall"]["pct"]), (2, 5, 40.0))
+        self.assertEqual({label: cell["count"] for label, cell in r["misses"].items()},
+                         {"0": 2, "1": 1, "2": 0, "3": 1, "4+": 1})
+        self.assertEqual((r["hint"]["used"]["num"], r["hint"]["used"]["den"], r["hint"]["used"]["pct"]),
+                         (0, 2, 0.0))
+        self.assertEqual((r["hint"]["not_used"]["num"], r["hint"]["not_used"]["den"],
+                          r["hint"]["not_used"]["pct"]), (2, 3, 66.7))
+        self.assertEqual(summary()["writing"]["recall"]["den"], 5)
 
     def test_dashboard_survives_answers_without_skill(self):
         # Un evento con skill nulo y otro sin la clave no deben tumbar el gráfico M-04.
@@ -146,7 +176,7 @@ class E14Dashboard(TestCase):
 
     def test_m01_activation_24h(self):
         # M-01: respuesta contada en las 24 h siguientes al registro ÷ cuentas registradas.
-        t0 = datetime(2026, 12, 1, 10, 0, tzinfo=tz.utc)
+        t0 = datetime(TEST_YEAR, 12, 1, 10, 0, tzinfo=tz.utc)
         self.assertEqual(activation_24h(), {})
 
         def account(cohort, *answers_at, counted=True):
@@ -190,7 +220,7 @@ class E14Dashboard(TestCase):
                          [(3, 4, 75.0), (0, 2, 0.0), (1, 1, 100.0)])
 
     def test_e14_01_dashboard_draws_svg_and_loads_nothing_from_outside(self):
-        d = date(2026, 12, 1)
+        d = date(TEST_YEAR, 12, 1)
         self._account(d, [0, 22], cohort="clase-a")
         self._account(d, [0], cohort="clase-b")
         for days, grade in [(1, "pass"), (3, "fail"), (30, "pass")]:

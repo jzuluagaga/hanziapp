@@ -4,6 +4,7 @@ import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { GoogleButton } from "@/components/auth/google-button";
 import { AuthShell } from "@/components/layout/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/primitives";
@@ -80,7 +81,7 @@ export default function LoginPage() {
           </Link>
         </p>
       </form>
-
+      <GoogleButton />
     </AuthShell>
   );
 }

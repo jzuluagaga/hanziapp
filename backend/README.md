@@ -101,6 +101,10 @@ python manage.py syllabus_from_pdf ~/Downloads/New-HSK-Vocabulary-Level-2.pdf --
 python manage.py load_syllabus content_pipeline/hsk1_final.json --gloss-source mandarin_bean
 # 2. Cotejo contra el documento oficial transcrito (debe dar cero diferencias)
 python manage.py check_syllabus <archivo_oficial.json>
+# 3. Lista de escritura y datos de trazos (R-ESC-10, R-CON-12)
+python manage.py load_writing_list
+python manage.py load_characters ~/hanzi-writer-data --level 1 --level 2
+#    (descarga: git clone --depth 1 https://github.com/chanind/hanzi-writer-data)
 # 4. Borradores. Sin opciones es un ensayo (no gasta créditos)
 python manage.py generate_drafts --level 1 --language es
 python manage.py generate_drafts --level 1 --language es --words 好 只 --sync   # muestra
@@ -109,6 +113,8 @@ python manage.py generate_drafts --collect msgbatch_xxx                        #
 # 5. Validaciones (también corren al generar y al editar en el panel)
 python manage.py validate_drafts --level 1
 # 7–8. Revisar, editar y publicar en /admin › Contenido (permiso content.manage_content)
+# 11. Nivel listo para anunciarse (R-CON-16); sale con código 1 si falta algo
+python manage.py check_level_ready --level 1 --language es
 ```
 
 Al cargar un nivel nuevo, sus palabras pasan a leerse con su pinyin oficial
@@ -160,7 +166,6 @@ modelo, el esfuerzo, la versión del prompt y el lote del que salió.
 - **Audio** (`synthesize_audio`): el proveedor es Azure (D-51, propuesta). Falta el comando que sintetiza
   desde el backend, la suscripción de pago y citar la cláusula de uso comercial (08-contenido.md §1).
   HSK 1 a 3 ya tienen audio de desarrollo cargado con `import_audio`.
-- `load_characters` (trazos) y `check_level_ready`: tarea 2 del equipo.
 - Temas de HSK 3 a 6: clasificados en borrador, falta revisarlos y aprobarlos.
 
 ## Temas de las palabras (D-49)

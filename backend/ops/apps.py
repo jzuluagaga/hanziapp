@@ -15,5 +15,7 @@ class OpsConfig(AppConfig):
         def _forget(sender, instance, **kwargs):
             params.forget(instance.key)
 
-        post_save.connect(_forget, sender=Parameter, dispatch_uid="ops_param_forget_save")
-        post_delete.connect(_forget, sender=Parameter, dispatch_uid="ops_param_forget_delete")
+        # weak=False: _forget es local a ready(); con la referencia débil por defecto se perdía y un
+        # parámetro editado en el panel seguía en caché.
+        post_save.connect(_forget, sender=Parameter, weak=False, dispatch_uid="ops_param_forget_save")
+        post_delete.connect(_forget, sender=Parameter, weak=False, dispatch_uid="ops_param_forget_delete")

@@ -40,11 +40,11 @@ Al eliminar una cuenta, su `account_key` se sustituye por un valor aleatorio sin
 
 | Evento | Cuándo | Campos propios | Historia |
 |---|---|---|---|
-| `account_registered` | Se crea la cuenta | `has_cohort` | HU-E02-01 |
-| `login_succeeded` | Acceso correcto | `method` | HU-E02-02 |
+| `account_registered` | Se crea la cuenta | `has_cohort` | HU-E02-01, HU-E02-03 |
+| `login_succeeded` | Acceso correcto | `method`: `password`, `google` | HU-E02-02, HU-E02-03 |
 | `login_failed` | Acceso rechazado (sin `account_key`) | `reason`: `bad_credentials`, `locked`, `suspended` | HU-E02-02 |
 | `password_reset_completed` | Se fija una contraseña nueva | — | HU-E02-02 |
-| `policy_accepted` | Se acepta una versión de la política | `policy_version` | HU-E02-01, HU-E10-02 |
+| `policy_accepted` | Se acepta una versión de la política | `policy_version` | HU-E02-01, HU-E02-03, HU-E10-02 |
 | `consent_changed` | Se da o se retira un consentimiento | `purpose`, `granted` | HU-E10-02 |
 | `profile_updated` | Se guarda el perfil | `fields` (nombres de campo, sin valores) | HU-E10-01 |
 | `account_deleted` | Se elimina la cuenta | `days_since_signup` | HU-E10-03 |
