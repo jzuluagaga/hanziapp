@@ -5,6 +5,7 @@ from django.test import TestCase
 
 from analytics.models import Event
 from hanzi_backend.testing import TEST_YEAR, answer, at, client_for, set_param, setup_catalog, start, student
+from ops import params
 from progress.models import ActiveDay, DayRecord
 from progress.services import close_days, current_streak, progress_summary, streak
 from scheduling.models import ReviewState
@@ -15,6 +16,9 @@ BOGOTA_10AM = lambda d: datetime(TEST_YEAR, 12, d, 15, 0, tzinfo=tz.utc)  # noqa
 
 class E09Streak(TestCase):
     def setUp(self):
+        # Los escenarios cuentan con el primer repaso a los 2 días, que es lo que da la retención 0,90.
+        set_param("fsrs_target_retention", 0.90)
+        self.addCleanup(params.forget, "fsrs_target_retention")
         setup_catalog(level1=12, level2=0, level3=0)
         with at(BOGOTA_10AM(1)):
             self.user = student()
