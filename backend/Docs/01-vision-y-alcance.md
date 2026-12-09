@@ -63,7 +63,7 @@ Cursos y rol de profesor, simulacros propios, diccionario más allá del sílabo
 | Pregunta | Métrica | Umbral |
 |---|---|---|
 | ¿Vuelven? | `M-02`, retención en la semana 4 | 35 % seguir; 15–35 % cambiar una cosa; menos de 15 % en dos clases, parar |
-| ¿Aprenden? | `M-04`, retención real por intervalo | Cerca de `fsrs_target_retention` (0,90) |
+| ¿Aprenden? | `M-04`, retención real por intervalo | Cerca de `fsrs_target_retention` (0,95) |
 | ¿Se pierde algo? | `M-09`, entregas demoradas, y `Q-02` | Cero respuestas perdidas |
 
 ## 8. Riesgos principales
