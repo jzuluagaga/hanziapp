@@ -82,17 +82,18 @@ export async function register(input: { name: string; email: string; password: s
 }
 
 /**
- * HU-E02-03. Sin `consent`, una cuenta nueva responde `google_consent_required` con el correo de Google;
- * se reenvía el mismo `id_token` con la política, la mayoría de edad y el recordatorio (R-CTA-05, R-DAT-02).
+ * HU-E02-03. `accessToken` es el que entrega el cliente de tokens de Google; el backend lo verifica con Google.
+ * Sin `consent`, una cuenta nueva responde `google_consent_required` con el correo de Google;
+ * se reenvía el mismo token con la política, la mayoría de edad y el recordatorio (R-CTA-05, R-DAT-02).
  * El token solo vive en memoria mientras la persona decide: no se guarda.
  */
 export async function loginWithGoogle(
-  idToken: string,
+  accessToken: string,
   consent?: { policyVersion: string; isAdult: boolean; reminderConsent: boolean; cohort?: string },
 ): Promise<AuthResult> {
   try {
     await api.auth("google", {
-      id_token: idToken,
+      access_token: accessToken,
       ...(consent
         ? {
             policy_version: consent.policyVersion,

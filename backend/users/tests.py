@@ -2,6 +2,8 @@
 from datetime import datetime, timedelta, timezone as tz
 from unittest import mock
 
+import requests
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.test import TestCase, override_settings
@@ -137,11 +139,16 @@ class E02Access(TestCase):
         self.assertTrue(self.user.password.startswith(("pbkdf2_sha256$", "argon2")))
 
 
-GOOGLE_VERIFY = "users.views.google_id_token.verify_oauth2_token"
+GOOGLE_VERIFY = "users.views.google.verify_access_token"
 
 
 def google_claims(email="ana@example.com", verified=True, name="Ana Google"):
-    return {"email": email, "email_verified": verified, "name": name, "aud": "test"}
+    return {"email": email, "email_verified": verified, "name": name}
+
+
+def google_reply(status=200, **body):
+    """Respuesta simulada de tokeninfo o userinfo."""
+    return mock.Mock(status_code=status, json=mock.Mock(return_value=body))
 
 
 @override_settings(GOOGLE_CLIENT_ID="test")
@@ -150,7 +157,7 @@ class E02Google(TestCase):
 
     def google(self, claims=None, *, token="token-de-prueba", **body):
         with mock.patch(GOOGLE_VERIFY, return_value=claims or google_claims()) as verify:
-            r = client_for().post("/api/v1/auth/google", {"id_token": token, **body}, format="json")
+            r = client_for().post("/api/v1/auth/google", {"access_token": token, **body}, format="json")
         return r, verify
 
     def consent(self, **over):
@@ -164,8 +171,7 @@ class E02Google(TestCase):
         rotated = client_for().post("/api/v1/auth/refresh", {"refresh": password_login["refresh"]}, format="json").json()
         r, verify = self.google(google_claims(email="ANA@example.com"))
         self.assertEqual((r.status_code, set(r.json())), (200, {"access", "refresh"}))
-        verify.assert_called_once()
-        self.assertEqual(verify.call_args.args[2], "test")  # se exige que el token sea para nuestro cliente
+        verify.assert_called_once_with("token-de-prueba")
         self.assertEqual(User.objects.count(), 1)
         user.refresh_from_db()
         self.assertIsNotNone(user.email_verified_at)  # R-CTA-07
@@ -193,15 +199,40 @@ class E02Google(TestCase):
         self.assertFalse(Event.objects.filter(name="login_succeeded").exists())
 
     def test_e02_03_invalid_token_rejected(self):
-        with mock.patch(GOOGLE_VERIFY, side_effect=ValueError("Token expired")):
-            r = client_for().post("/api/v1/auth/google", {"id_token": "vencido", **self.consent()}, format="json")
-        self.assertEqual((r.status_code, r.json()["error"]), (401, "not_authenticated"))
-        with mock.patch(GOOGLE_VERIFY, side_effect=ValueError("Wrong recipient")):  # emitido para otro cliente
-            r = client_for().post("/api/v1/auth/google", {"id_token": "otro-cliente"}, format="json")
-        self.assertEqual(r.status_code, 401)
+        # La verificación real (users/google.py) con las respuestas de Google simuladas.
+        def post(token, info, user=None, **body):
+            user = user or google_reply(sub="123", email="ana@example.com", email_verified=True, name="Ana")
+            with mock.patch("users.google.requests.post", return_value=info) as tokeninfo, \
+                 mock.patch("users.google.requests.get", return_value=user):
+                r = client_for().post("/api/v1/auth/google", {"access_token": token, **body}, format="json")
+            return r, tokeninfo
+
+        valid = dict(aud="test", sub="123", expires_in="3599")
+        r, tokeninfo = post("bueno", google_reply(**valid), **self.consent())
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(tokeninfo.call_args.kwargs["data"], {"access_token": "bueno"})  # en el cuerpo, no en la dirección
+        User.objects.all().delete()
+        rejected = {
+            "vencido o inválido": google_reply(400, error="invalid_token"),
+            "emitido para otro cliente": google_reply(**{**valid, "aud": "otra-app"}),
+            "sin tiempo de vida": google_reply(**{**valid, "expires_in": "0"}),
+        }
+        for case, info in rejected.items():
+            with self.subTest(case):
+                r, _ = post("malo", info, **self.consent())
+                self.assertEqual((r.status_code, r.json()["error"]), (401, "not_authenticated"))
+        with self.subTest("userinfo de otra persona"):
+            r, _ = post("malo", google_reply(**valid), google_reply(sub="999", email="eva@example.com", email_verified=True))
+            self.assertEqual(r.status_code, 401)
+        with self.subTest("Google no responde"), mock.patch("users.google.requests.post", side_effect=requests.Timeout):
+            r = client_for().post("/api/v1/auth/google", {"access_token": "x", **self.consent()}, format="json")
+            self.assertEqual(r.status_code, 401)
         self.assertEqual(client_for().post("/api/v1/auth/google", {}, format="json").status_code, 401)  # sin token
-        with override_settings(GOOGLE_CLIENT_ID=""):  # sin cliente configurado no hay acceso con Google
-            self.assertEqual(self.google()[0].status_code, 401)
+        with override_settings(GOOGLE_CLIENT_ID=""), mock.patch("users.google.requests.post") as tokeninfo:
+            # sin cliente configurado no hay acceso con Google, y ni se consulta a Google
+            r = client_for().post("/api/v1/auth/google", {"access_token": "x"}, format="json")
+            self.assertEqual(r.status_code, 401)
+            tokeninfo.assert_not_called()
         self.assertFalse(User.objects.exists())
 
     def test_e02_03_new_account_requires_policy_and_adult(self):
