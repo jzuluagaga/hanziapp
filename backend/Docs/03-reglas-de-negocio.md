@@ -221,7 +221,7 @@ Valores iniciales. Viven en configuración, no en el código, y cambiarlos queda
 | `own_deck_max_words` | 500 | R-MAZ-04 |
 | `free_own_decks` | 10 | R-DER-05 |
 | `own_decks_hard_cap` | 200 | R-DER-05 |
-| `fsrs_target_retention` | 0,90 en las tres habilidades | R-REP-02 |
+| `fsrs_target_retention` | 0,95 en las tres habilidades (D-52) | R-REP-02 |
 | `reinforce_gap` | 3 | R-REP-05 |
 | `new_limit_recognition` (rango) | 10 (0 a 50) | R-REP-06 |
 | `new_limit_writing` (rango) | 5 (0 a 30) | R-REP-06 |

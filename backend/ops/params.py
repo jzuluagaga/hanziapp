@@ -23,7 +23,7 @@ DEFAULTS: dict[str, Any] = {
     "session_ttl_days": 7,                       # R-SES-08
     "reinforce_gap": 3,                          # R-REP-05
     # Repaso
-    "fsrs_target_retention": 0.90,               # R-REP-02
+    "fsrs_target_retention": 0.95,               # R-REP-02, D-52
     "new_limit_recognition": {"default": 10, "min": 0, "max": 50},  # R-REP-06
     "new_limit_writing": {"default": 5, "min": 0, "max": 30},
     "new_limit_max": 50,                         # R-PRO-07

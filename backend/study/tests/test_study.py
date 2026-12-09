@@ -9,6 +9,7 @@ from analytics.models import Event
 from content.models import Character, Word
 from decks.models import Deck
 from hanzi_backend.testing import TEST_YEAR, answer, at, client_for, make_level, make_word, set_param, setup_catalog, start, student
+from ops import params
 from scheduling.models import ReviewState
 from study.models import Answer, StudySession
 from study.services import expire_sessions
@@ -154,18 +155,29 @@ class E03Reading(Base):
         self.assertEqual(LIBRARY_VERSION, "6.3.3")
         self.assertEqual(getattr(fsrs, "__version__", LIBRARY_VERSION), LIBRARY_VERSION)
         # Batería generada con fsrs 6.3.3, pasos vacíos y sin aleatoriedad. Al subir la librería se regenera.
+        # Una por retención objetivo: 0,95 es el valor inicial (D-52); 0,90, el anterior.
         vectors = {
-            ("pass", "pass", "fail", "pass"): [2, 11, 2, 5],
-            ("fail", "pass", "pass"): [1, 2, 6],
-            ("pass", "pass", "pass"): [2, 11, 46],
+            0.95: {
+                ("pass", "pass", "fail", "pass"): [1, 3, 1, 1],
+                ("fail", "pass", "pass"): [1, 1, 2],
+                ("pass", "pass", "pass"): [1, 3, 8],
+            },
+            0.90: {
+                ("pass", "pass", "fail", "pass"): [2, 11, 2, 5],
+                ("fail", "pass", "pass"): [1, 2, 6],
+                ("pass", "pass", "pass"): [2, 11, 46],
+            },
         }
-        for seq, intervals in vectors.items():
-            sch, mem, t, got = Scheduler("recognition"), None, DAY1, []
-            for g in seq:
-                mem = sch.review(mem, g, t)
-                got.append(round((mem.due_at - t).total_seconds() / 86400))
-                t = mem.due_at
-            self.assertEqual(got, intervals, seq)
+        self.addCleanup(params.forget, "fsrs_target_retention")
+        for retention, battery in vectors.items():
+            set_param("fsrs_target_retention", retention)
+            for seq, intervals in battery.items():
+                sch, mem, t, got = Scheduler("recognition"), None, DAY1, []
+                for g in seq:
+                    mem = sch.review(mem, g, t)
+                    got.append(round((mem.due_at - t).total_seconds() / 86400))
+                    t = mem.due_at
+                self.assertEqual(got, intervals, (retention, seq))
 
     def test_e03_02_unpublished_words_never_queued(self):
         draft = make_word(1, 300, "草", publish=None)
