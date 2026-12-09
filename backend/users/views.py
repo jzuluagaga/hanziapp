@@ -11,8 +11,6 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
-from google.auth.transport import requests as google_requests
-from google.oauth2 import id_token as google_id_token
 from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -25,7 +23,7 @@ from hanzi_backend.exception_handlers import ApiError
 from languages.models import Language
 from ops import params
 
-from . import services
+from . import google, services
 from .emails import build_password_reset_email
 from .models import CustomUser
 
@@ -92,18 +90,15 @@ class LoginView(AuthView):
 class GoogleAuthView(AuthView):
     """Acceso y registro con Google (HU-E02-03, R-CTA-07).
 
-    El `id_token` solo se verifica: no se guarda ni se registra en ningún lado.
+    El `access_token` de Google solo se verifica (users/google.py): no se guarda ni se registra en ningún lado.
     - Cuenta existente con ese correo: entra (y su correo queda verificado).
     - Sin cuenta y sin `policy_version` ni `is_adult`: 409 `google_consent_required` con el correo.
     - Sin cuenta y con ambos: crea la cuenta por el mismo camino que el registro por correo.
     """
 
     def post(self, request):
-        token = request.data.get("id_token")
-        if not token or not settings.GOOGLE_CLIENT_ID:
-            raise ApiError("not_authenticated", 401)
         try:
-            idinfo = google_id_token.verify_oauth2_token(token, google_requests.Request(), settings.GOOGLE_CLIENT_ID)
+            idinfo = google.verify_access_token(request.data.get("access_token") or "")
         except ValueError:
             raise ApiError("not_authenticated", 401)
         email = (idinfo.get("email") or "").strip().lower()
